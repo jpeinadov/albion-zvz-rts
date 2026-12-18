@@ -38,6 +38,8 @@ Cada release de GitHub incluye paquetes portables **sin necesidad de instalar No
 
 Descomprime el paquete, ejecuta el lanzador y se abrirá `http://127.0.0.1:8877` (interfaz + relay WebSocket para PvP online). El puerto se puede cambiar con `PORT`. Cada paquete incluye `LEEME.txt`, la documentación, la licencia del runtime de Node.js y el ejecutable para tu sistema; el proceso de publicación, CI y empaquetado local está en [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
+**Release actual:** `v0.2.0` — añade efectos y gráficos procedurales, cámara con desplazamiento libre y zoom 45 %–350 %, y el resumen de batalla lateral ocultable con DPS/HPS/DTPS y desglose por habilidad (ver [`CHANGELOG.md`](CHANGELOG.md)).
+
 **Demo online estática (GitHub Pages):** https://jpeinadov.github.io/albion-zvz-rts/ — permite probar en el navegador los modos vs IA, jefes PvE, tutorial guiado, editor de builds, biblioteca, comparador A/B, replays, pruebas de balance y vista 2.5D. No incluye el relay WebSocket, así que el PvP online muestra un aviso y requiere descargar un paquete portable o ejecutar el servidor local.
 
 ---

@@ -3,7 +3,7 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
-## [No publicado]
+## [0.2.0] — 2026-12-18
 
 ### Añadido
 - **Gráficos y efectos procedurales (canvas 2D)**: terreno con grano, hierba animada por viento, círculo rúnico pulsante, luciérnagas y atmósfera; fichas de unidad con bisel metálico, cuerpo isométrico (capa, tabardo, hombreras, cinturón, gema de armadura e insignia de mano secundaria), animaciones de caminar/atacar/impacto, auras de escudo, aturdimiento (estrellas), ralentización, transformación y casteo/canalización; proyectiles estilizados según su tipo (flecha, fuego, escarcha, sagrado, naturaleza, arcano); explosiones con ondas y chispas, curas con motas y cruces ascendentes, enlaces de almas con haz y partículas, textos flotantes con efecto «pop» y zonas de aviso con brillo, runas y marcas radiales.
@@ -33,7 +33,7 @@ Primera versión pública del simulador. Incluye:
 - Iconos de objetos y hechizos desde la API oficial de render de Albion Online con respaldos locales.
 
 ### Pruebas y calidad
-- 96 tests unitarios y de simulación en la v0.1.0 (fórmulas, builds, combate, determinismo, turnos, jefes, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, QoL y balance; 100 en el estado actual sin publicar).
+- 96 tests unitarios y de simulación (fórmulas, builds, combate, determinismo, turnos, jefes, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, QoL y balance).
 - Batería automática de batallas y balance (`sim`, `sim:quick`, `sim:check`, `sim:full`) con validación estricta en CI y desde la propia app.
 - 4 pruebas E2E con Chrome real (`e2e:local`, `e2e:online`, `e2e:turns`, `e2e:features`).
 - Validación de dataset (`data:check`), typecheck de TypeScript y build de producción (`npm run validate`).

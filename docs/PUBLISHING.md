@@ -4,7 +4,7 @@ Esta guía cubre el flujo completo para versionar el proyecto, publicarlo en Git
 
 ## 1. Estado del repositorio
 
-El repositorio ya está inicializado en local con la rama `main`, el primer commit inicial y el tag `v0.1.0` (primera release):
+El repositorio está inicializado en local con la rama `main`, el commit inicial y los tags `v0.1.0` (primera release) y `v0.2.0` (release actual):
 
 ```bash
 git status
@@ -33,8 +33,8 @@ gh repo create albion-zvz-rts --private --source=. --remote=origin --push
 # O público:
 gh repo create albion-zvz-rts --public --source=. --remote=origin --push
 
-# Subir también el tag de la primera release:
-git push origin v0.1.0
+# Subir también el tag de la release actual:
+git push origin v0.2.0
 ```
 
 También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin README ni licencia) y después:
@@ -42,7 +42,7 @@ También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin 
 ```bash
 git remote add origin git@github.com:<usuario>/albion-zvz-rts.git
 git push -u origin main
-git push origin v0.1.0
+git push origin v0.2.0
 ```
 
 > Si al crear el repositorio desde la web marcas «Add a README» o licencia, tendrás que integrar esos commits antes de hacer push (`git pull --rebase origin main`).
@@ -83,9 +83,9 @@ Targets de la matriz de release:
 3. Confirma y etiqueta:
 
    ```bash
-   git add package.json CHANGELOG.md
-   git commit -m "chore(release): v0.2.0"
-   git tag -a v0.2.0 -m "Albion ZvZ RTS v0.2.0"
+   git add package.json package-lock.json CHANGELOG.md
+   git commit -m "chore(release): v0.3.0"
+   git tag -a v0.3.0 -m "Albion ZvZ RTS v0.3.0"
    git push origin main --follow-tags
    ```
 
@@ -161,7 +161,7 @@ certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archi
 ## 5. Publicación online: GitHub Releases, Pages y servidor web
 
 - **Demo estática en GitHub Pages (publicada)**: https://jpeinadov.github.io/albion-zvz-rts/ . El workflow [`pages.yml`](../.github/workflows/pages.yml) se ejecuta en cada push a `main` (y manualmente con `workflow_dispatch`), valida datos/tipos/tests y la batería de balance, compila con `VITE_BASE=./` y `VITE_STATIC_DEMO=1`, y despliega `dist/` mediante `actions/upload-pages-artifact` + `actions/deploy-pages`.
-  - **Qué incluye**: todos los modos locales —batallas vs IA 5v5/10v10/20v20, encuentros contra los 8 jefes, tutorial guiado, editor de builds, biblioteca de equipos/builds, comparador A/B, replays, pruebas automáticas de balance, manual y vista 2.5D cenital/isométrica.
+  - **Qué incluye**: todos los modos locales —batallas vs IA 5v5/10v10/20v20, encuentros contra los 8 jefes, tutorial guiado, editor de builds, biblioteca de equipos/builds, comparador A/B, replays, pruebas automáticas de balance, manual, efectos y unidades procedurales, cámara 2.5D con desplazamiento libre y zoom 45 %–350 %, y panel lateral ocultable de resumen de batalla con DPS/HPS/DTPS y desglose por habilidad.
   - **Qué no incluye**: el relay WebSocket del PvP online. En la demo estática, el botón «Duelo PvP online» abre un aviso explicativo con enlace a las releases en lugar de intentar conectarse a un servidor inexistente.
   - **Detalles técnicos**: `vite.config.ts` usa `base: process.env.VITE_BASE || '/'`; en Pages se compila con `VITE_BASE=./`, de modo que los assets y `dist/bosses/*` se resuelven relativos a la subruta `/albion-zvz-rts/` (el helper `src/ui/assetUrl.ts` resuelve las rutas públicas de `/bosses/`). `VITE_STATIC_DEMO=1` activa la bandera `IS_STATIC_DEMO` (`src/config.ts`), que muestra el aviso de PvP online y el pill «Demo estática · sin PvP online» en la portada. En el servidor local y en los paquetes portables esos flags no se activan y todo funciona igual que antes.
   - **Requisito de visibilidad**: en el plan gratuito de GitHub, Pages solo está disponible para repositorios públicos (en privado la API responde 422 «Your current plan does not support GitHub Pages for this repository»). El repositorio se hizo público para habilitar la demo. Si vuelve a ser privado, hay que desactivar/eliminar el workflow de Pages o cambiar a un plan que lo permita.
