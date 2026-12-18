@@ -14,8 +14,8 @@ import { assetUrl } from './assetUrl';
 import { drawProjectileFx, drawSoftGlow, drawStar, drawStatusAuras, hash01, mixColor, rgba } from './fx';
 
 export type AimState =
-  | { type: 'ability'; abilityKey: AbilityKey; targetKind: TargetKind }
-  | { type: 'attackMove' };
+  | { type: 'ability'; abilityKey: AbilityKey; targetKind: TargetKind; queue?: boolean }
+  | { type: 'attackMove'; queue?: boolean };
 
 interface Props {
   world: World;
@@ -568,15 +568,38 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
         ctx.restore();
       }
 
-      // Líneas de orden de unidades seleccionadas.
+      // Líneas de orden de unidades seleccionadas (con ruta de navegación si rodea obstáculos).
       ctx.save();
       ctx.lineWidth = gw(1.5 * d);
       for (const id of st.selectedIds) {
         const u = world.get(id);
-        if (!u || !u.alive || !u.moveTarget) continue;
-        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-        ctx.setLineDash([gw(5 * d), gw(5 * d)]);
-        ctx.beginPath(); ctx.moveTo(u.pos.x, u.pos.y); ctx.lineTo(u.moveTarget.x, u.moveTarget.y); ctx.stroke();
+        if (!u || !u.alive) continue;
+        if (u.moveTarget) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.setLineDash([gw(5 * d), gw(5 * d)]);
+          ctx.beginPath();
+          ctx.moveTo(u.pos.x, u.pos.y);
+          if (u.navPath && u.navPath.length) {
+            const startIdx = Math.max(0, u.navIndex ?? 0);
+            for (let i = startIdx; i < u.navPath.length; i++) ctx.lineTo(u.navPath[i].x, u.navPath[i].y);
+            if (dist(u.navPath[u.navPath.length - 1], u.moveTarget) > 0.1) ctx.lineTo(u.moveTarget.x, u.moveTarget.y);
+          } else {
+            ctx.lineTo(u.moveTarget.x, u.moveTarget.y);
+          }
+          ctx.stroke();
+        }
+        // Siguiente orden encolada (Mayús): línea ámbar discontinua.
+        const nq = u.orderQueue?.[0];
+        if (nq) {
+          const qTarget = nq.targetUnitId ? world.get(nq.targetUnitId) : null;
+          const dest = nq.pos ?? (qTarget && qTarget.alive ? qTarget.pos : null);
+          if (dest) {
+            ctx.strokeStyle = 'rgba(255,196,92,0.5)';
+            ctx.setLineDash([gw(3 * d), gw(4 * d)]);
+            ctx.beginPath(); ctx.moveTo(u.pos.x, u.pos.y); ctx.lineTo(dest.x, dest.y); ctx.stroke();
+            ctx.beginPath(); ctx.arc(dest.x, dest.y, Math.max(gw(4 * d), 0.28), 0, Math.PI * 2); ctx.stroke();
+          }
+        }
       }
       ctx.setLineDash([]);
       ctx.restore();
@@ -668,6 +691,57 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
         for (const item of list) {
           if (item.kind === 'obstacle') drawObstacleIso(ctx, item.o, proj, d, theme);
           else drawUnitRich(ctx, world, item.u, st, proj, d, unitFx.get(item.u.id));
+        }
+      }
+
+      // Foco de ataque de las unidades seleccionadas: marca visible sobre el objetivo.
+      {
+        const focus = new Map<string, number>();
+        for (const id of st.selectedIds) {
+          const u = world.get(id);
+          if (!u || !u.alive) continue;
+          const tid = u.attackTargetId;
+          if (!tid) continue;
+          const t = world.get(tid);
+          if (!t || !t.alive || t.team === u.team) continue;
+          focus.set(tid, (focus.get(tid) ?? 0) + 1);
+        }
+        for (const [tid, count] of focus) {
+          const t = world.get(tid);
+          if (!t || !t.alive) continue;
+          const a = unitAnchor(t, proj, d);
+          const rr = a.R + 8 * d + Math.min(5 * d, (count - 1) * 2 * d);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(255,128,110,0.95)';
+          ctx.lineWidth = 2.2 * d;
+          ctx.setLineDash([9 * d, 5 * d]);
+          ctx.lineDashOffset = -world.time * 28;
+          ctx.shadowColor = 'rgba(255,110,90,0.8)';
+          ctx.shadowBlur = 8 * d;
+          ctx.beginPath(); ctx.arc(a.center.x, a.center.y, rr, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.shadowBlur = 0;
+          ctx.lineWidth = 2 * d;
+          for (let k = 0; k < 4; k++) {
+            const ang = k * Math.PI / 2 + Math.PI / 4;
+            const x1 = a.center.x + Math.cos(ang) * (rr + 2 * d);
+            const y1 = a.center.y + Math.sin(ang) * (rr + 2 * d);
+            const x2 = a.center.x + Math.cos(ang) * (rr + 7 * d);
+            const y2 = a.center.y + Math.sin(ang) * (rr + 7 * d);
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          }
+          if (count > 1) {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = 'rgba(28,12,10,0.9)';
+            roundRect(ctx, a.center.x + rr * 0.6, a.center.y - rr - 12 * d, 22 * d, 13 * d, 5 * d); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,150,130,0.8)'; ctx.lineWidth = 1 * d; ctx.stroke();
+            ctx.fillStyle = '#ffd6cb';
+            ctx.font = `700 ${9 * d}px Inter, sans-serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('×' + count, a.center.x + rr * 0.6 + 11 * d, a.center.y - rr - 5.3 * d);
+          }
+          ctx.restore();
         }
       }
 
@@ -931,19 +1005,20 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
       const a = st.aim;
       const ids = st.selectedIds.filter((id) => world.get(id)?.alive);
       if (!ids.length) return;
+      const queue = (a.queue || ev.shiftKey) || undefined;
       if (a.type === 'attackMove') {
-        issueCommand({ type: 'attackMove', unitIds: ids, pos: wp });
+        issueCommand({ type: 'attackMove', unitIds: ids, pos: wp, ...(queue ? { queue: true } : {}) });
         setAim(null);
         return;
       }
       if (a.targetKind === 'ground') {
-        issueCommand({ type: 'cast', unitIds: ids, abilityKey: a.abilityKey, pos: wp });
+        issueCommand({ type: 'cast', unitIds: ids, abilityKey: a.abilityKey, pos: wp, ...(queue ? { queue: true } : {}) });
         setAim(null);
         return;
       }
       const target = resolveAimTarget(posDev, wp, a.targetKind);
       if (target) {
-        issueCommand({ type: 'cast', unitIds: ids, abilityKey: a.abilityKey, targetUnitId: target.id });
+        issueCommand({ type: 'cast', unitIds: ids, abilityKey: a.abilityKey, targetUnitId: target.id, ...(queue ? { queue: true } : {}) });
         setAim(null);
       }
       return;
@@ -1018,8 +1093,9 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
             const posDev = pointerDevicePos(ev);
             const wp = currentProjection().toWorld(posDev.x, posDev.y);
             const hit = findUnitAtScreen(posDev.x, posDev.y, (u) => u.alive);
-            if (hit && hit.team !== localTeam) issueCommand({ type: 'attack', unitIds: ids, targetUnitId: hit.id });
-            else issueCommand({ type: 'move', unitIds: ids, pos: wp });
+            const queue = ev.shiftKey ? { queue: true as const } : {};
+            if (hit && hit.team !== localTeam) issueCommand({ type: 'attack', unitIds: ids, targetUnitId: hit.id, ...queue });
+            else issueCommand({ type: 'move', unitIds: ids, pos: wp, ...queue });
           }
         }
       }

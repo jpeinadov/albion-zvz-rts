@@ -4,13 +4,15 @@ import { BarChart3, BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, 
 import { AIController } from '../engine/ai';
 import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
-import type { AbilityKey, Command, GameRhythm, TeamId, UnitState } from '../engine/types';
+import type { AbilityKey, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
 import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
 import { BattleCanvas, type AimState } from './BattleCanvas';
 import { BattleSummaryPanel } from './BattleSummaryPanel';
 import { BattleMinimap } from './BattleMinimap';
+import { SfxControls } from './SfxControls';
+import { sfx } from './audio';
 import { assetUrl } from './assetUrl';
 import { DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, ROTATE_STEP_DEG, ZOOM_STEP, clampZoom, normalizeYaw, type BattleView } from './camera';
 import { ItemIcon, SpellIcon, SupportBadge } from './icons';
@@ -33,6 +35,9 @@ const KEY_BY_CODE: Record<string, AbilityKey> = {
 
 const TURN_TICKS = 40;
 const TURN_PLANNING_SECONDS = 60;
+
+const STANCE_LABEL: Record<Stance, string> = { aggressive: 'Agresiva', defensive: 'Defensiva', hold: 'Mantener' };
+const PRIORITY_LABEL: Record<TargetPriority, string> = { nearest: 'Más cercano', lowestHp: 'Menos salud', healer: 'Sanador', boss: 'Jefe / héroe' };
 
 export interface BattleOnlineBridge {
   rhythm: GameRhythm;
@@ -227,7 +232,25 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [world, aiTeam, online, isTurns, aiDifficulty, isReplay, replayCommands]);
+  }, [world, aiTeam, online, isTurns, aiDifficulty, isReplay, replayCommands, localTeam]);
+
+  // Audio procedural: procesa las señales del mundo (local, online, turnos y replays) y desbloquea WebAudio con el primer gesto.
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      sfx.processWorld(world, localTeam);
+    };
+    raf = requestAnimationFrame(loop);
+    const unlock = () => sfx.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [world, localTeam]);
 
   useEffect(() => {
     const id = window.setInterval(() => setUiTick((v) => v + 1), 100);
@@ -312,6 +335,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const issueCommand = useCallback((partial: Omit<Command, 'tick' | 'player'>) => {
     if (world.result || isReplay) return;
     if (isTurns && !canIssueNow) return;
+    const queued = !isTurns && !!partial.queue && (partial.type === 'move' || partial.type === 'attack' || partial.type === 'attackMove' || partial.type === 'cast');
     if (tutorial) {
       if (partial.type === 'move' || partial.type === 'attackMove') markFlag({ move: true });
       if (partial.type === 'attack' || partial.type === 'attackMove') markFlag({ attack: true });
@@ -323,23 +347,27 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     }
     const countTxt = partial.unitIds.length === 1 ? '1 unidad' : partial.unitIds.length + ' unidades';
     let fb = '';
-    if (partial.type === 'move') fb = '➜ Mover · ' + countTxt;
-    else if (partial.type === 'attack') fb = '⚔ Atacar objetivo · ' + countTxt;
-    else if (partial.type === 'attackMove') fb = '⚔➜ Ataque-movimiento · ' + countTxt;
+    if (partial.type === 'move') fb = (queued ? '↪ ' : '➜ ') + (queued ? 'Encolar mover' : 'Mover') + ' · ' + countTxt;
+    else if (partial.type === 'attack') fb = (queued ? '↪ ' : '⚔ ') + (queued ? 'Encolar atacar' : 'Atacar') + ' · ' + countTxt;
+    else if (partial.type === 'attackMove') fb = (queued ? '↪ ' : '⚔➜ ') + (queued ? 'Encolar ataque-movimiento' : 'Ataque-movimiento') + ' · ' + countTxt;
     else if (partial.type === 'stop') fb = '■ Alto · ' + countTxt;
     else if (partial.type === 'hold') fb = '✋ Mantener · ' + countTxt;
-    else if (partial.type === 'cast' && partial.abilityKey) fb = '✨ ' + planLabel('cast', partial.abilityKey) + ' · ' + countTxt;
+    else if (partial.type === 'stance' && partial.stance) fb = '🛡 Postura: ' + STANCE_LABEL[partial.stance] + ' · ' + countTxt;
+    else if (partial.type === 'priority' && partial.priority) fb = '🎯 Prioridad: ' + PRIORITY_LABEL[partial.priority] + ' · ' + countTxt;
+    else if (partial.type === 'cast' && partial.abilityKey) fb = (queued ? '↪ ' : '✨ ') + (queued ? 'Encolar ' : '') + planLabel('cast', partial.abilityKey) + ' · ' + countTxt;
     if (fb) setOrderFeedback({ id: Date.now() + Math.random(), text: (isTurns ? 'Preparada: ' : '') + fb });
+    sfx.ui();
+    const outPartial = isTurns ? { ...partial, queue: undefined } : partial;
     if (!isTurns) {
       if (onlineRealtime) {
-        const cmd: Command = { ...partial, tick: 0, player: localTeam };
+        const cmd: Command = { ...outPartial, tick: 0, player: localTeam };
         onlineRealtime.sendCommand?.(cmd);
       } else {
-        world.applyCommand(localTeam, { ...partial, tick: world.tick, player: localTeam });
+        world.applyCommand(localTeam, { ...outPartial, tick: world.tick, player: localTeam });
       }
       return;
     }
-    queuePlannedCommand(partial);
+    queuePlannedCommand(outPartial);
   }, [world, localTeam, isTurns, onlineRealtime, canIssueNow, queuePlannedCommand, tutorial, markFlag, isReplay]);
 
   const endTurn = useCallback(() => {
@@ -389,7 +417,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const primary = activeUnit ?? world.units.find((u) => u.alive && u.team === localTeam) ?? null;
   const castingNow = !!primary?.casting;
 
-  const triggerAbility = useCallback((key: AbilityKey) => {
+  const triggerAbility = useCallback((key: AbilityKey, queue = false) => {
     if (!canIssueNow) return;
     const ids = selectedIds.filter((id) => world.get(id)?.alive && world.get(id)!.team === localTeam);
     if (!ids.length) return;
@@ -406,12 +434,12 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     if (!ab || !sp) return;
     const tk = targetKind(sp);
     if (tk === 'self') {
-      issueCommand({ type: 'cast', unitIds: ids, abilityKey: key, pos: ref.pos, targetUnitId: ref.id });
+      issueCommand({ type: 'cast', unitIds: ids, abilityKey: key, pos: ref.pos, targetUnitId: ref.id, ...(queue ? { queue: true } : {}) });
       setAim(null);
       return;
     }
     if (aim && aim.type === 'ability' && aim.abilityKey === key) { setAim(null); return; }
-    setAim({ type: 'ability', abilityKey: key, targetKind: tk });
+    setAim({ type: 'ability', abilityKey: key, targetKind: tk, ...(queue ? { queue: true } : {}) });
   }, [selectedIds, primary, issueCommand, aim, canIssueNow, world]);
 
   useEffect(() => {
@@ -448,9 +476,9 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       if (ev.code === 'Escape') { setAim(null); return; }
       if (ev.code === 'Space') { if (!online && !isTurns) { ev.preventDefault(); setPaused((p) => !p); } return; }
       if (ev.code === 'Enter' && isTurns) { ev.preventDefault(); endTurn(); return; }
-      if (ev.code === 'KeyA') { if (canIssueNow) setAim((a) => (a && a.type === 'attackMove' ? null : { type: 'attackMove' })); return; }
+      if (ev.code === 'KeyA') { if (canIssueNow) setAim((a) => (a && a.type === 'attackMove' ? null : { type: 'attackMove', ...(ev.shiftKey ? { queue: true } : {}) })); return; }
       const key = KEY_BY_CODE[ev.code];
-      if (key) { ev.preventDefault(); triggerAbility(key); return; }
+      if (key) { ev.preventDefault(); triggerAbility(key, ev.shiftKey); return; }
       if (!canIssueNow) return;
       const ids = selectedIds.filter((id) => world.get(id)?.alive && world.get(id)!.team === localTeam);
       if (!ids.length) return;
@@ -565,6 +593,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, zoom: clampZoom(v.zoom * ZOOM_STEP) }))} disabled={view.zoom >= MAX_ZOOM - 0.001} title="Acercar cámara (rueda del ratón)" aria-label="Acercar cámara"><ZoomIn size={13} /></button>
             <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: 45, zoom: 1, panX: 0, panY: 0 }))} title="Restablecer cámara (centrar mapa, zoom 100 % y giro 45° en isométrico)" aria-label="Restablecer cámara"><Focus size={13} /></button>
           </div>
+          <SfxControls />
           {!online && !isTurns && (
             <>
               <button type="button" className="btn small ghost" onClick={() => setPaused((p) => !p)} title="Espacio">{paused ? <><Play size={14} /> Reanudar</> : <><Pause size={14} /> Pausa</>}</button>
@@ -620,7 +649,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                   ? <span>Resolviendo las órdenes de ambos equipos durante <strong>2,0 s</strong> de combate simulado…</span>
                   : <span>Clic der.: preparar movimiento/ataque dentro del <strong>aro azul de rango</strong> · <strong>Q W E R D F 1</strong>: preparar una habilidad · <strong>una sola acción por unidad y turno</strong>: una orden nueva sustituye a la anterior · <strong>Enter</strong>: finalizar turno y resolver 2,0 s</span>)
             ) : (
-              <span>Clic izq.: seleccionar / caja de selección · Clic der.: mover o atacar · <strong>A</strong>: ataque-movimiento · <strong>S</strong>: parar · <strong>H</strong>: mantener · <strong>Q W E R D F 1</strong>: habilidades · <strong>Ctrl+1…6</strong>/<strong>Mayús+1…6</strong>: guardar/recuperar grupo · <strong>Espacio</strong>: pausa</span>
+              <span>Clic izq.: seleccionar / caja de selección · Clic der.: mover o atacar · <strong>Mayús+clic der./habilidad</strong>: encolar orden · <strong>A</strong>: ataque-movimiento · <strong>S</strong>: parar · <strong>H</strong>: mantener · <strong>Q W E R D F 1</strong>: habilidades · <strong>Espacio</strong>: pausa</span>
             )}
           </div>
           {onlineTurns && onlineTurnState?.opponentSubmitted && !onlineTurnState.submitted && (
@@ -761,7 +790,32 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                 <span><Target size={11} /> Res. CC <strong>{Math.round(world.getCCRes(primary))}</strong></span>
                 <span><Footprints size={11} /> Velocidad <strong>{world.getMoveSpeed(primary).toFixed(1)} m/s</strong></span>
               </div>
+              <div className="tactic-controls">
+                <label title="Agresiva: persigue y ataca enemigos cercanos. Defensiva: solo responde si se acercan. Mantener: no persigue.">
+                  <span>Postura</span>
+                  <select
+                    value={primary.stance}
+                    disabled={!canIssueNow}
+                    aria-label="Postura de combate"
+                    onChange={(e) => issueCommand({ type: 'stance', unitIds: selectedAlive.filter((id) => { const u = world.get(id); return !!u && u.alive && u.team === localTeam; }), stance: e.target.value as Stance })}
+                  >
+                    {(Object.keys(STANCE_LABEL) as Stance[]).map((k) => <option key={k} value={k}>{STANCE_LABEL[k]}</option>)}
+                  </select>
+                </label>
+                <label title="Prioridad al elegir objetivo automáticamente: más cercano, menos salud, sanador enemigo o jefe/héroe (jefe, si no el que más daño acumula).">
+                  <span>Prioridad</span>
+                  <select
+                    value={primary.targetPriority}
+                    disabled={!canIssueNow}
+                    aria-label="Prioridad de objetivo"
+                    onChange={(e) => issueCommand({ type: 'priority', unitIds: selectedAlive.filter((id) => { const u = world.get(id); return !!u && u.alive && u.team === localTeam; }), priority: e.target.value as TargetPriority })}
+                  >
+                    {(Object.keys(PRIORITY_LABEL) as TargetPriority[]).map((k) => <option key={k} value={k}>{PRIORITY_LABEL[k]}</option>)}
+                  </select>
+                </label>
+              </div>
               <div className="statuses">
+                {primary.orderQueue && primary.orderQueue.length > 0 && <span className="status-pill queue">Cola: {primary.orderQueue.length}</span>}
                 {primary.statuses.filter((s) => s.kind === 'cc').map((s) => <span key={s.uid} className="status-pill cc">{ccLabel(s.ccType)} {s.remaining.toFixed(1)}s</span>)}
                 {primary.statuses.some((s) => s.kind === 'shield') && <span className="status-pill buff">Escudo</span>}
                 {primary.statuses.some((s) => s.kind === 'invincibility') && <span className="status-pill buff">Invencible</span>}
@@ -931,6 +985,8 @@ function planLabel(type: string, abilityKey?: AbilityKey): string {
   if (type === 'move') return 'Mover';
   if (type === 'attack') return 'Atacar';
   if (type === 'attackMove') return 'Atacar-mover';
+  if (type === 'stance') return 'Postura';
+  if (type === 'priority') return 'Prioridad';
   return type;
 }
 
@@ -969,6 +1025,10 @@ function UnitHoverCard({ unit, world }: { unit: UnitState; world: World }) {
         <span><Sparkles size={11} /> {Math.round(world.getMR(unit))}</span>
         <span><Target size={11} /> {Math.round(world.getCCRes(unit)).toLocaleString('es-ES')}</span>
         <span><Footprints size={11} /> {world.getMoveSpeed(unit).toFixed(1)} m/s</span>
+      </div>
+      <div className="hover-tactics">
+        Postura: <strong>{STANCE_LABEL[unit.stance]}</strong> · Prioridad: <strong>{PRIORITY_LABEL[unit.targetPriority]}</strong>
+        {unit.orderQueue && unit.orderQueue.length > 0 ? <> · Cola: <strong>{unit.orderQueue.length}</strong></> : null}
       </div>
       {boss && (
         <div className="hover-boss-abilities">

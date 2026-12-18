@@ -15,13 +15,17 @@ Simulador táctico RTS de batallas ZvZ de **Albion Online** para **5v5, 10v10 y 
 - **Resumen de batalla en vivo y panel lateral ocultable**: panel derecho con pestañas **Resumen / Unidades / Registro** (estado persistido), filtros **Ambos / Mi equipo / Rival**, orden por daño, DPS, curación, recibido o nombre, y totales por equipo y por jugador: daño, **DPS**, curación, **HPS**, **overheal**, daño recibido, **DTPS**, **escudos absorbidos**, bajas, CC aplicado y desglose por habilidad con iconos, lanzamientos e impactos. Incluye barras comparativas por jugador y métrica; el botón **Resumen** de la barra superior oculta/muestra todo el panel lateral para ampliar el campo de batalla.
 - **Builds de la comunidad**: 266 builds de 19 composiciones de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/) adaptadas a T7.0 e integradas en el editor con buscador y filtros por composición, contenido y rol; las sustituciones de objetos/habilidades se muestran en «Adaptada a T7.0». Fuente fijada por commit en `data/albion-builds.lock.json` y `data/generated/community-builds.json`.
 - **Códigos de build (`AZR1.…`)**: exporta e importa una build completa como texto corto desde el editor, con validación contra el dataset T7 al cargarla.
+- **Movimiento táctico (Sprint B)**: pathfinding A* con suavizado de ruta alrededor de pilares, rocas y ruinas, y **formación en bloque** para órdenes de movimiento en grupo (destinos separados, sin amontonarse).
+- **Cola de órdenes con `Mayús`** en tiempo real: encadena mover/atacar/atacar-mover/habilidad tras la orden actual (hasta 8 por unidad); `S` o una orden nueva cancelan la cola. Los replays y el online conservan la cola en las órdenes.
+- **Posturas y prioridad de objetivo**: por unidad seleccionada, **Agresiva / Defensiva / Mantener** y prioridad **Más cercano / Menos salud / Sanador / Jefe-héroe**. El objetivo fijado se marca con una retícula roja y contador de foco; los cambios se registran como órdenes deterministas (compatibles con replays, turnos y online).
+- **Audio procedural (WebAudio)**: golpes, lanzamientos por escuela (fuego, escarcha, sagrado, naturaleza, arcano, maldición, físico), curación, escudos, alerta de telegráficos enemigos, muertes y victoria/derrota, más clic de interfaz, sintetizados en el navegador sin ficheros ni assets externos; control de silencio y volumen en la barra superior (preferencias guardadas).
 - Interfaz RTS en tiempo real: selección múltiple, **grupos de control**, **feedback visual de órdenes**, órdenes de movimiento/ataque/ataque-movimiento, habilidades Q/W/E/R/D/F/1, canalizaciones, pausa y velocidad 2× en modo local.
 - Dos ritmos: **tiempo real** (pausa y 2× en local) y **por turnos WEGO** (ambos bandos planifican y se resuelven 2,0 s por turno).
 - **Calidad de vida**: biblioteca local para guardar/cargar equipos y builds, builds comunitarias de Muspelmheim, códigos de build compartibles, **comparador A/B** con IA, **replays deterministas** con importación/descarga y exportación de resultados en CSV.
 - **Pruebas automáticas de batallas y balance**: botón «Pruebas automáticas» en la app y programa de consola (`npm run sim`, `sim:quick`, `sim:check`, `sim:full`) que ejecuta baterías IA vs IA (PvP 5v5/10v10/20v20, jefes en 1vBoss/5vBoss/10vBoss/20vBoss y rondas por turnos) y reporta victorias, métricas y anomalías (ver [`docs/BALANCE.md`](docs/BALANCE.md)).
 - **Manual de instrucciones** dentro de la app (9 secciones) y en [`docs/MANUAL.md`](docs/MANUAL.md), además de una **batalla de ejemplo** guiada contra IA fácil.
 - Dos modos de juego: **vs IA** (editas ambos equipos) y **PvP online** por salas privadas con código y simulación determinista lockstep, en tiempo real o por turnos.
-- 106 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
+- 113 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
 
 > Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.
 
@@ -40,7 +44,7 @@ Cada release de GitHub incluye paquetes portables **sin necesidad de instalar No
 
 Descomprime el paquete, ejecuta el lanzador y se abrirá `http://127.0.0.1:8877` (interfaz + relay WebSocket para PvP online). El puerto se puede cambiar con `PORT`. Cada paquete incluye `LEEME.txt`, la documentación, la licencia del runtime de Node.js y el ejecutable para tu sistema; el proceso de publicación, CI y empaquetado local está en [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
-**Release actual:** `v0.3.0` (Sprint A) — pestañas, filtros, orden, barras y métricas de overheal/escudos absorbidos en el resumen; cámara con flechas, doble clic y minimapa; códigos de build `AZR1.`; y 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0 (ver [`CHANGELOG.md`](CHANGELOG.md)).
+**Release actual:** `v0.4.0` (Sprint B) — pathfinding y formación en grupo, cola de órdenes con `Mayús`, posturas y prioridades de objetivo con foco visible, y audio procedural WebAudio con control de volumen (ver [`CHANGELOG.md`](CHANGELOG.md)).
 
 **Demo online estática (GitHub Pages):** https://jpeinadov.github.io/albion-zvz-rts/ — permite probar en el navegador los modos vs IA, jefes PvE, tutorial guiado, editor de builds, biblioteca, comparador A/B, replays, pruebas de balance y vista 2.5D. No incluye el relay WebSocket, así que el PvP online muestra un aviso y requiere descargar un paquete portable o ejecutar el servidor local.
 
@@ -80,7 +84,7 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket en el mismo 
 | `npm run data:update` | `data:sync` + `data:build` |
 | `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (incluidos jefes, iconos locales, cambiaformas y las 266 builds comunitarias adaptadas) |
 | `npm run builds:import` / `builds:refresh` | Importa las builds de `xescugc/albion-builds` fijadas en `data/albion-builds.lock.json` / actualiza al último commit de `main` y regenera `data/generated/community-builds.json` |
-| `npm test` | 106 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen DPS/HPS/DTPS/overheal/escudos y habilidades, códigos de build, builds comunitarias, QoL y batería de balance) |
+| `npm test` | 113 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen DPS/HPS/DTPS/overheal/escudos y habilidades, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, QoL y batería de balance) |
 | `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Pruebas automáticas de batallas y balance por consola (ver [`docs/BALANCE.md`](docs/BALANCE.md)) |
 | `npm run validate` | `data:check` + typecheck + tests + build |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets (Windows x64, Linux x64, macOS arm64/x64) en `release/` con runtime Node incluido |
@@ -146,6 +150,9 @@ En la portada pulsa **Batalla de ejemplo** y elige **Tiempo real** o **Por turno
 | Minimapa (esquina inferior derecha) | Clic o arrastre para centrar la cámara; muestra unidades vivas y el encuadre actual |
 | Botón **Resumen** (barra superior) | Mostrar u ocultar el panel lateral de resumen de batalla |
 | Pestañas del panel lateral | **Resumen** (métricas en vivo), **Unidades** (roster y órdenes por turnos), **Registro** (combate) |
+| `Mayús` + clic derecho / clic de habilidad (tiempo real) | Encolar la orden tras la orden actual de la unidad (mover, atacar, atacar-mover o habilidad; hasta 8). `S` o una orden normal cancelan la cola |
+| Panel de unidad: **Postura** / **Prioridad** | Cambian la postura (Agresiva, Defensiva, Mantener) y la prioridad de objetivo (Más cercano, Menos salud, Sanador, Jefe/héroe) de las unidades seleccionadas |
+| Botón de sonido y volumen (barra superior) | Silenciar/activar el audio procedural y ajustar su volumen (se recuerda en `localStorage`) |
 | `Espacio` | Pausa (solo tiempo real vs IA) |
 | `Enter` | Finalizar turno (modo por turnos) |
 | `Esc` | Cancelar apuntado |
@@ -217,10 +224,10 @@ docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PR
 data/               lock.json, albion-builds.lock.json, raw/ (ignorado), generated/albion.json + community-builds.json + build-report.json
 server/             relay WebSocket + servidor estático de producción (--serve [--open])
 src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones) y builds comunitarias (community.ts)
-src/engine/         núcleo determinista: stats, builds, buildShare, presets, spellmath, world, ai, bossai, bosses, balance, storage, compare, maps
+src/engine/         núcleo determinista: stats, builds, buildShare, presets, spellmath, world, navigation (A*), turnPlanning, ai, bossai, bosses, balance, storage, compare, maps
 src/net/            NetClient (salas) y LockstepSession
-src/ui/             MainMenu, TeamBuilder, BuildEditor, CommunityBuildsModal, BuildCodeModal, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, BattleMinimap, BattleSummaryPanel, camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
-tests/              builds, buildshare, community, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, summary, qol, balance (vitest)
+src/ui/             MainMenu, TeamBuilder, BuildEditor, CommunityBuildsModal, BuildCodeModal, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, BattleMinimap, BattleSummaryPanel, SfxControls, audio (WebAudio procedural), camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
+tests/              builds, buildshare, community, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, summary, sprintB (navegación/cola/posturas/audio), qol, balance (vitest)
 ```
 
 Separación clave: **el motor (`src/engine`) no depende de React**. `World` recibe un estado inicial y comandos; el renderizado lee su estado. La IA y el jugador emiten los mismos comandos.
@@ -256,7 +263,7 @@ npm run e2e:features   # biblioteca, comparador A/B, 1vBoss, iconos, grupos, fee
 npm run sim:check      # batería automática de batallas y balance (sin errores ni avisos en CI)
 ```
 
-`e2e:features` comprueba guardar/cargar equipos y builds, la biblioteca comunitaria de Albion Builds · Muspelmheim (266 builds, búsqueda de «patas de oso» y enlace a la página original), los códigos de build `AZR1.`, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, los iconos oficiales de hechizo, los grupos de control (`Ctrl+1`/`Mayús+1`), los filtros del resumen (Mi equipo), el minimapa y las flechas de cámara, el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
+`e2e:features` comprueba guardar/cargar equipos y builds, la biblioteca comunitaria de Albion Builds · Muspelmheim (266 builds, búsqueda de «patas de oso» y enlace a la página original), los códigos de build `AZR1.`, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, los iconos oficiales de hechizo, los grupos de control (`Ctrl+1`/`Mayús+1`), los filtros del resumen (Mi equipo), el minimapa y las flechas de cámara, los controles de postura/prioridad, la cola de órdenes con Mayús, el control de sonido, el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
 
 En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:check` en cada push/PR, `.github/workflows/release.yml` empaqueta Windows/Linux/macOS y publica la GitHub Release con checksums al subir un tag `v*`, y `.github/workflows/pages.yml` valida, compila con `VITE_BASE=./ VITE_STATIC_DEMO=1` y despliega la demo estática en GitHub Pages. Guía completa: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 

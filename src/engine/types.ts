@@ -6,6 +6,10 @@ export type GameRhythm = 'realtime' | 'turns';
 export type BossTeamSize = 1 | 5 | 10 | 20;
 export type AbilityKey = 'q' | 'w' | 'e' | 'head' | 'armor' | 'shoes' | 'potion';
 export type OrderType = 'idle' | 'move' | 'attack' | 'attackMove' | 'cast' | 'hold';
+export type Stance = 'aggressive' | 'defensive' | 'hold';
+export type TargetPriority = 'nearest' | 'lowestHp' | 'healer' | 'boss';
+export type SfxKind = 'hit' | 'heal' | 'shield' | 'telegraph' | 'death' | 'finish' | 'cast_fire' | 'cast_frost' | 'cast_holy' | 'cast_nature' | 'cast_arcane' | 'cast_curse' | 'cast_physical';
+export interface SfxCue { id: number; kind: SfxKind; team?: TeamId; power?: number; }
 export type GameStatus = 'running' | 'finished';
 
 export interface Vec2 {
@@ -363,6 +367,19 @@ export interface UnitState {
   order: OrderType;
   moveTarget: Vec2 | null;
   attackTargetId: string | null;
+  /** Postura de combate: agresiva persigue, defensiva solo responde cerca y hold mantiene posición. */
+  stance: Stance;
+  /** Prioridad al elegir objetivo automáticamente. */
+  targetPriority: TargetPriority;
+  /** Cola de órdenes encadenadas (Mayús+orden en tiempo real). */
+  orderQueue?: QueuedOrder[];
+  /** true mientras se espera terminar un lanzamiento encolado para seguir con la cola. */
+  queuedCastPending?: boolean;
+  /** Ruta de navegación calculada (waypoints) hacia el destino actual. */
+  navPath?: Vec2[] | null;
+  /** Destino para el que se calculó navPath. */
+  navTarget?: Vec2 | null;
+  navIndex?: number;
   /** Objetivo de hechizo pendiente para la siguiente pulsación de tecla. */
   pendingTarget?: { unitId?: string; pos?: Vec2 } | null;
   autoAttackCooldown: number;
@@ -409,15 +426,28 @@ export interface BossSpawnSpec {
   dmgScale: number;
 }
 
+export interface QueuedOrder {
+  type: 'move' | 'attack' | 'attackMove' | 'cast';
+  pos?: Vec2;
+  targetUnitId?: string;
+  abilityKey?: AbilityKey;
+}
+
 export interface Command {
   /** tick simulación al que pertenece la orden (para bloqueo determinista) */
   tick: number;
   player: TeamId;
-  type: 'move' | 'attack' | 'attackMove' | 'cast' | 'stop' | 'hold' | 'select';
+  type: 'move' | 'attack' | 'attackMove' | 'cast' | 'stop' | 'hold' | 'select' | 'stance' | 'priority';
   unitIds: string[];
   pos?: Vec2;
   targetUnitId?: string;
   abilityKey?: AbilityKey;
+  /** Si es true en tiempo real, la orden se encola tras la orden actual (Mayús+clic). */
+  queue?: boolean;
+  /** Cambio de postura (orden persistente, no consume la acción del turno). */
+  stance?: Stance;
+  /** Cambio de prioridad de objetivo (orden persistente). */
+  priority?: TargetPriority;
 }
 
 export interface ProjectileVisual {

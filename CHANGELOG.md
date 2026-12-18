@@ -3,6 +3,21 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.4.0] — 2026-12-18
+
+Sprint B: jugabilidad, movimiento táctico y audio procedural.
+
+### Añadido
+- **Pathfinding y formación**: nuevo `src/engine/navigation.ts` (A* en rejilla de 0,75 m con 8 vecinos, suavizado por visibilidad y caché de celdas por mapa/radio). `moveToward` sigue waypoints rodeando pilares, rocas y ruinas, con replanificación al cambiar el destino; las órdenes de movimiento/ataque-movimiento en grupo calculan **destinos de formación** desplegados en bloque (`World.formationTargets`), también en la planificación por turnos.
+- **Cola de órdenes con `Mayús`** (tiempo real): `Command.queue` y `UnitState.orderQueue` (máx. 8) permiten encadenar mover/atacar/atacar-mover/lanzar tras la orden actual; se ejecutan al completar movimiento, ataque o lanzamiento/canalización; `S`, «Mantener» o una orden normal cancelan la cola. La cola viaja en `recordedCommands`, replays, online en tiempo real y por turnos.
+- **Posturas y prioridades de objetivo**: `Stance` (`aggressive`/`defensive`/`hold`) y `TargetPriority` (`nearest`/`lowestHp`/`healer`/`boss` — jefe o, si no, el enemigo con más daño acumulado) por unidad, con comandos `stance`/`priority` deterministas. Defensiva mantiene el comportamiento previo; agresiva persigue dentro de rango ampliado; mantener solo responde en alcance cercano. Retícula roja animada y contador de foco (`×N`) sobre el objetivo de las unidades seleccionadas; selectores de postura/prioridad en la ficha de unidad y en la tarjeta al pasar el ratón.
+- **Audio procedural WebAudio** (`src/ui/audio.ts`, `SfxControls`): señales `world.sfx` (solo UI, sin afectar a la simulación) para golpes, lanzamientos por escuela, curación, escudos, alerta de telegráfico enemigo, muertes, victoria/derrota y clic de interfaz; síntesis con osciladores, ruido y envolventes, limitación de frecuencia y control de silencio/volumen persistido en la barra superior.
+- **Visualización**: ruta de navegación dibujada en las líneas de orden, siguiente orden encolada en ámbar discontinuo, indicador «Cola: N» en ficha/unidad.
+- **Tests**: 7 tests nuevos en `tests/sprintB.test.ts` (ruta alrededor de obstáculos, formación, cola mover→mover/mover→poder, cancelación, órdenes tácticas en turnos, posturas, prioridades y señales de audio deterministas); total **113 tests en 17 archivos**.
+
+### Documentación
+- README, manual in-app y `docs/MANUAL.md` actualizados con pathfinding/formación, cola con Mayús, posturas/prioridades, foco visible y control de sonido; `docs/ROADMAP.md` marca el Sprint B como completado; `docs/PUBLISHING.md` actualizado a 113 tests y release actual.
+
 ## [0.3.0] — 2026-12-18
 
 Sprint A: usabilidad, análisis inmediato y builds comunitarias.

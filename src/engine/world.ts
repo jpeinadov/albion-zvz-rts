@@ -9,7 +9,8 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, MatchResult, OrderType, ProjectileVisual, SoulLinkState, SpellSource, StatusKind, TeamId, TelegraphZone, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, MatchResult, OrderType, ProjectileVisual, QueuedOrder, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, UnitState, Vec2 } from './types';
+import { findPath, segmentClear } from './navigation';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
 import { arr, clampLen, clampNum, dist, dist2, len, norm, num, sub, add, scale, hashString } from './util';
@@ -69,6 +70,30 @@ interface ApplyOptesium {
 
 const MAP_MARGIN = 0.6;
 
+/** Candidatas de objetivo ordenadas según la prioridad configurada de la unidad. */
+function pickPriorityTarget(unit: UnitState, pool: UnitState[], effMaxHp: (u: UnitState) => number, ref: Vec2): UnitState | null {
+  if (!pool.length) return null;
+  const d = (e: UnitState) => dist(e.pos, ref);
+  const isHealer = (e: UnitState) => {
+    const branch = items.weapons[e.build.weapon]?.branch ?? '';
+    return branch.startsWith('holy') || branch.startsWith('nature');
+  };
+  if (unit.targetPriority === 'healer') {
+    const healers = pool.filter(isHealer);
+    if (healers.length) return healers.sort((a, b) => d(a) - d(b) || a.id.localeCompare(b.id))[0];
+  }
+  if (unit.targetPriority === 'lowestHp') {
+    return pool.slice().sort((a, b) => (a.hp / Math.max(1, effMaxHp(a))) - (b.hp / Math.max(1, effMaxHp(b))) || d(a) - d(b) || a.id.localeCompare(b.id))[0];
+  }
+  if (unit.targetPriority === 'boss') {
+    const bosses = pool.filter((e) => e.isBoss);
+    if (bosses.length) return bosses.sort((a, b) => d(a) - d(b) || a.id.localeCompare(b.id))[0];
+    // Sin jefe: «héroe» = enemigo con más daño acumulado.
+    return pool.slice().sort((a, b) => b.statsTotals.damageDealt - a.statsTotals.damageDealt || d(a) - d(b) || a.id.localeCompare(b.id))[0];
+  }
+  return pool.slice().sort((a, b) => d(a) - d(b) || a.id.localeCompare(b.id))[0];
+}
+
 export class World {
   readonly map: BattleMap;
   readonly mode: GameMode;
@@ -113,6 +138,9 @@ export class World {
   readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number } };
   /** Órdenes aplicadas durante la partida, en orden (incluye IA). */
   recordedCommands: Command[] = [];
+  /** Señales de audio procedural (solo visual/UI; no afectan a la simulación). */
+  readonly sfx: SfxCue[] = [];
+  private sfxSeq = 1;
 
   constructor(setup: WorldSetup) {
     this.map = getMap(setup.mapId ?? MAPS[0].id);
@@ -190,6 +218,7 @@ export class World {
       id, team, displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + (build.name ?? weapon.names.es) + ' #' + (index + 1), build, stats: load.stats,
       hp: load.stats.maxHealth, energy: load.stats.maxEnergy, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: 0.48, order: 'idle', moveTarget: null,
+      stance: 'defensive', targetPriority: 'nearest',
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
       foodSource: food ? consumableSource(food.id, 'food') : null, passives: load.passives, listeners: [],
       statuses: [], casting: null, damageLog: [], healLog: [], spellCharges: {},
@@ -212,6 +241,22 @@ export class World {
 
   alliesOf(unit: UnitState): UnitState[] {
     return this.units.filter((u) => this.isTargetable(u) && u.team === unit.team);
+  }
+
+  private emitSfx(kind: SfxKind, opts: { team?: TeamId; power?: number } = {}): void {
+    this.sfx.push({ id: this.sfxSeq++, kind, team: opts.team, power: opts.power });
+    if (this.sfx.length > 160) this.sfx.splice(0, this.sfx.length - 160);
+  }
+
+  private spellSfxKind(sp: RawSpell, caster: UnitState): SfxKind {
+    const txt = [sp.name?.en ?? '', sp.uniquename ?? '', items.weapons[caster.build.weapon]?.names?.en ?? ''].join(' ').toLowerCase();
+    if (/fire|flame|ignite|inferno|magma|burn|meteor/.test(txt)) return 'cast_fire';
+    if (/frost|ice|frozen|snow|blizzard|cold|glacial/.test(txt)) return 'cast_frost';
+    if (/holy|divine|smite|sacred|judic|celestial|radiance|resurrect/.test(txt)) return 'cast_holy';
+    if (/nature|thorn|root|leaf|entangl|rejuven|wild|spirit/.test(txt)) return 'cast_nature';
+    if (/arcane|void|orb|time|mimic|spatial|enigma/.test(txt)) return 'cast_arcane';
+    if (/curse|death|demon|shadow|hellfire|soul|morg/.test(txt)) return 'cast_curse';
+    return 'cast_physical';
   }
 
   private pushLog(text: string, team?: TeamId, kind: CombatLogEntry['kind'] = 'system'): void {
@@ -359,6 +404,7 @@ export class World {
       appliedAt: this.time, remaining: data.duration, stacks: data.stacks ?? 1, ...data,
     } as ActiveStatus;
     target.statuses.push(st);
+    if (data.kind === 'shield') this.emitSfx('shield', { team: caster.team, power: 0.6 });
     return st;
   }
 
@@ -499,6 +545,7 @@ export class World {
       const stat = this.abilityStat(attacker, statId, statName);
       stat.damage += dealt;
       stat.hits += 1;
+      this.emitSfx('hit', { team: attacker.team, power: Math.max(0.15, Math.min(1, dealt / 220)) });
     }
     if (dealt > 0 && !opts.isDot) {
       const dmgColor = dtype === 'magic' ? '#9fcbff' : dtype === 'physical' ? '#ffe0b0' : '#ffffff';
@@ -647,6 +694,7 @@ export class World {
     target.pendingSoulLink = undefined;
     for (const ab of Object.values(target.abilities)) if (ab) ab.combo = null;
     target.deathAt = this.time;
+    this.emitSfx('death', { team: target.team, power: target.isBoss ? 1 : 0.6 });
     if (killer) killer.statsTotals.kills += 1;
     this.log((killer ? killer.displayName : 'El entorno') + ' eliminó a ' + target.displayName + '.', killer?.team, 'kill');
     this.oval('burst', target.pos, 0.7, { radius: 1.2, color: target.team === 0 ? this.map.theme.teamA : this.map.theme.teamB });
@@ -700,6 +748,7 @@ export class World {
       target.hp += actual;
       healer.statsTotals.healingDone += actual;
       healStat.healing += actual;
+      this.emitSfx('heal', { team: healer.team, power: Math.max(0.15, Math.min(1, actual / 160)) });
       this.floatingText(target.pos, '+' + Math.round(actual), '#8ef0b0');
       if (actual >= 15 && Math.abs(target.pos.x - healer.pos.x) + Math.abs(target.pos.y - healer.pos.y) < 30) {
         this.oval('burst', target.pos, 0.45, { radius: 0.9, color: '#6fe39a' });
@@ -823,6 +872,46 @@ export class World {
     }
     const units = ids.map((id) => this.unitById.get(id)!);
     const color = this.teamColor(player);
+    if (cmd.type === 'stance') {
+      const stance = cmd.stance;
+      if (stance !== 'aggressive' && stance !== 'defensive' && stance !== 'hold') return;
+      for (const u of units) {
+        u.stance = stance;
+        if (u.order !== 'attack') u.attackTargetId = null;
+        this.oval('ring', u.pos, 0.5, { radius: 0.7, color: stance === 'aggressive' ? '#ff9d6e' : stance === 'hold' ? '#ffd166' : '#8fd0ff' });
+      }
+      return;
+    }
+    if (cmd.type === 'priority') {
+      const priority = cmd.priority;
+      if (priority !== 'nearest' && priority !== 'lowestHp' && priority !== 'healer' && priority !== 'boss') return;
+      for (const u of units) {
+        u.targetPriority = priority;
+        if (u.order !== 'attack') u.attackTargetId = null;
+      }
+      this.oval('ring', units[0].pos, 0.45, { radius: 0.6, color: '#d6a6ff' });
+      return;
+    }
+    const queued = !!cmd.queue && (cmd.type === 'move' || cmd.type === 'attack' || cmd.type === 'attackMove' || cmd.type === 'cast');
+    if (!queued) {
+      for (const u of units) {
+        u.orderQueue = [];
+        u.queuedCastPending = false;
+        u.navPath = null;
+        u.navTarget = null;
+        u.navIndex = 0;
+      }
+    }
+    const formation = (cmd.type === 'move' || cmd.type === 'attackMove') && cmd.pos && units.length > 1
+      ? this.formationTargets(units, cmd.pos)
+      : null;
+    const enqueue = (u: UnitState, q: QueuedOrder) => {
+      if (!u.orderQueue) u.orderQueue = [];
+      if (u.orderQueue.length >= 8) return;
+      u.orderQueue.push(q);
+      const idle = !u.casting && !u.queuedCastPending && !u.moveTarget && !u.attackTargetId && (u.order === 'idle' || u.order === 'hold');
+      if (idle) this.advanceOrderQueue(u);
+    };
     if (cmd.type === 'stop') {
       units.forEach((u) => this.stopUnit(u));
       for (const u of units) this.oval('ring', u.pos, 0.35, { radius: 0.55, color });
@@ -834,9 +923,13 @@ export class World {
       return;
     }
     if (cmd.type === 'move' && cmd.pos) {
-      units.forEach((u) => { this.orderMove(u, cmd.pos!); });
-      // Confirmación visual de la orden: aro en el destino real de la primera unidad.
-      const dest = units[0].moveTarget ?? this.clampToMap(cmd.pos);
+      for (const u of units) {
+        const target = formation?.get(u.id) ?? cmd.pos;
+        if (queued) enqueue(u, { type: 'move', pos: { x: target.x, y: target.y } });
+        else this.orderMove(u, target);
+      }
+      // Confirmación visual de la orden en el centro de la formación / destino.
+      const dest = this.clampToMap(cmd.pos);
       this.oval('ring', dest, 0.55, { radius: 0.42, color });
       this.oval('circle', dest, 0.4, { radius: 0.22, color });
       return;
@@ -844,19 +937,29 @@ export class World {
     if (cmd.type === 'attack' && cmd.targetUnitId) {
       const target = this.unitById.get(cmd.targetUnitId);
       if (!target || target.team === player) return;
-      units.forEach((u) => this.orderAttack(u, target));
+      for (const u of units) {
+        if (queued) enqueue(u, { type: 'attack', targetUnitId: target.id });
+        else this.orderAttack(u, target);
+      }
       this.oval('ring', target.pos, 0.5, { radius: target.radius + 0.38, color: '#ff8f84' });
       return;
     }
     if (cmd.type === 'attackMove' && cmd.pos) {
-      units.forEach((u) => { this.orderAttackMove(u, cmd.pos!); });
-      const dest = units[0].moveTarget ?? this.clampToMap(cmd.pos);
+      for (const u of units) {
+        const target = formation?.get(u.id) ?? cmd.pos;
+        if (queued) enqueue(u, { type: 'attackMove', pos: { x: target.x, y: target.y } });
+        else this.orderAttackMove(u, target);
+      }
+      const dest = this.clampToMap(cmd.pos);
       this.oval('ring', dest, 0.55, { radius: 0.46, color: '#ffd166' });
       this.oval('circle', dest, 0.4, { radius: 0.24, color: '#ffd166' });
       return;
     }
     if (cmd.type === 'cast' && cmd.abilityKey) {
-      units.forEach((u) => this.castAbility(u, cmd.abilityKey!, cmd.pos, cmd.targetUnitId));
+      for (const u of units) {
+        if (queued) enqueue(u, { type: 'cast', abilityKey: cmd.abilityKey, pos: cmd.pos ? { x: cmd.pos.x, y: cmd.pos.y } : undefined, targetUnitId: cmd.targetUnitId });
+        else this.castAbility(u, cmd.abilityKey, cmd.pos, cmd.targetUnitId);
+      }
     }
   }
 
@@ -876,6 +979,41 @@ export class World {
     unit.order = 'idle';
     unit.moveTarget = null;
     unit.attackTargetId = null;
+    unit.orderQueue = [];
+    unit.queuedCastPending = false;
+    unit.navPath = null;
+    unit.navTarget = null;
+    unit.navIndex = 0;
+  }
+
+  /** Ejecuta una orden encolada; si la siguiente no es válida se salta a la siguiente. */
+  private executeQueuedOrder(unit: UnitState, q: QueuedOrder): boolean {
+    if (!unit.alive) return false;
+    if (q.type === 'move' && q.pos) { this.orderMove(unit, q.pos); return true; }
+    if (q.type === 'attackMove' && q.pos) { this.orderAttackMove(unit, q.pos); return true; }
+    if (q.type === 'attack' && q.targetUnitId) {
+      const target = this.get(q.targetUnitId);
+      if (!target || !target.alive || target.team === unit.team) return false;
+      this.orderAttack(unit, target);
+      return true;
+    }
+    if (q.type === 'cast' && q.abilityKey) {
+      const ok = this.castAbility(unit, q.abilityKey, q.pos, q.targetUnitId);
+      if (ok) unit.queuedCastPending = true;
+      return ok;
+    }
+    return false;
+  }
+
+  /** Saca y ejecuta la siguiente orden de la cola de la unidad. Devuelve true si ejecutó alguna. */
+  private advanceOrderQueue(unit: UnitState): boolean {
+    if (!unit.orderQueue || !unit.orderQueue.length || unit.casting) return false;
+    let guard = 0;
+    while (unit.orderQueue.length && guard++ < 9) {
+      const q = unit.orderQueue.shift()!;
+      if (this.executeQueuedOrder(unit, q)) return true;
+    }
+    return false;
   }
 
   private orderMove(unit: UnitState, pos: Vec2): void {
@@ -903,6 +1041,45 @@ export class World {
   clampToMap(pos: Vec2): Vec2 {
     const r = MAP_MARGIN;
     return { x: clampNum(pos.x, r, this.map.width - r), y: clampNum(pos.y, r, this.map.height - r) };
+  }
+
+  /**
+   * Calcula destinos de formación para un grupo que se mueve al punto `center`:
+   * rejilla en bloque orientada hacia la dirección de avance, con separación entre
+   * unidades y respetando mapa y obstáculos. El orden es determinista (distancia
+   * al destino y luego id).
+   */
+  formationTargets(units: UnitState[], center: Vec2): Map<string, Vec2> {
+    const out = new Map<string, Vec2>();
+    const live = units.filter((u) => u.alive);
+    if (!live.length) return out;
+    if (live.length === 1) {
+      out.set(live[0].id, this.clampToMap(center));
+      return out;
+    }
+    let cx = 0;
+    let cy = 0;
+    for (const u of live) { cx += u.pos.x; cy += u.pos.y; }
+    cx /= live.length;
+    cy /= live.length;
+    let dir = { x: center.x - cx, y: center.y - cy };
+    const dl = Math.hypot(dir.x, dir.y);
+    dir = dl > 0.08 ? { x: dir.x / dl, y: dir.y / dl } : { x: 1, y: 0 };
+    const right = { x: -dir.y, y: dir.x };
+    const cols = Math.ceil(Math.sqrt(live.length));
+    const rows = Math.ceil(live.length / cols);
+    const spacing = Math.max(1.2, ...live.map((u) => u.radius * 2.1));
+    const ordered = live.slice().sort((a, b) => dist(a.pos, center) - dist(b.pos, center) || a.id.localeCompare(b.id));
+    for (let i = 0; i < ordered.length; i++) {
+      const u = ordered[i];
+      const row = Math.floor(i / cols);
+      const col = i % cols;
+      const forward = ((rows - 1) / 2 - row) * spacing;
+      const side = (col - (cols - 1) / 2) * spacing;
+      const raw = { x: center.x + dir.x * forward + right.x * side, y: center.y + dir.y * forward + right.y * side };
+      out.set(u.id, this.clampMoveOrder(u, raw, Infinity));
+    }
+    return out;
   }
 
   /**
@@ -1151,6 +1328,7 @@ export class World {
 
   beginSpell(caster: UnitState, abilityKey: AbilityKey | undefined, source: SpellSource, sp: RawSpell, targetUnit: UnitState | undefined, targetPos: Vec2, dir: Vec2, opts: { free?: boolean } = {}): void {
     this.abilityStat(caster, sp.uniquename, sp.name.es).casts += 1;
+    this.emitSfx(this.spellSfxKind(sp, caster), { team: caster.team, power: 0.65 });
     const tk = targetKind(sp);
     const ctx: ExecCtx = {
       caster, source, rootSpellId: sp.uniquename, rootName: sp.name.es, targetUnit, targetPos, dir, depth: 0, abilityKey,
@@ -1747,6 +1925,7 @@ export class World {
       startAt: this.time, impactAt: this.time + delay,
     };
     this.telegraphs.push(zone);
+    this.emitSfx('telegraph', { team: caster.team, power: 0.8 });
     this.telegraphQueue.push({
       zone, casterId: caster.id, source, sp, targetUnitId: targetUnit?.id, targetPos: { ...targetPos }, dir: { ...dir }, abilityKey,
     });
@@ -2274,6 +2453,7 @@ export class World {
       displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + boss.name.es,
       build: syntheticBuild, stats: stats as any, hp, energy: 99999, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),
+      stance: 'defensive', targetPriority: 'nearest',
       order: 'idle', moveTarget: null, attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0,
       abilities: abilities as any, foodSource: null, passives: [], listeners: [], statuses: [], casting: null, damageLog: [], healLog: [],
       spellCharges: {}, statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, overheal: 0, shieldAbsorbed: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
@@ -2496,52 +2676,98 @@ export class World {
     const d = dist(unit.pos, dest);
     if (d <= stopAt) return true;
     const speed = this.getMoveSpeed(unit);
-    const step = Math.min(d - stopAt, speed * TICK);
-    const dir = norm(sub(dest, unit.pos));
-    this.steerMove(unit, dir.x * step, dir.y * step);
-    return false;
+    const clearance = Math.max(0.05, unit.radius - 0.03);
+    const direct = segmentClear(unit.pos, dest, this.map.obstacles, clearance);
+    let path = unit.navPath ?? null;
+    const targetChanged = !unit.navTarget || dist(unit.navTarget, dest) > 0.35;
+    if (direct) {
+      if (unit.navPath || unit.navTarget) { unit.navPath = null; unit.navTarget = null; unit.navIndex = 0; }
+      path = null;
+    } else if (!path || targetChanged) {
+      path = findPath(this.map, unit.pos, dest, unit.radius);
+      unit.navPath = path;
+      unit.navTarget = { x: dest.x, y: dest.y };
+      unit.navIndex = 0;
+    }
+    let aim = dest;
+    if (path && path.length) {
+      let idx = unit.navIndex ?? 0;
+      while (idx < path.length - 1 && dist(unit.pos, path[idx]) <= 0.25) idx++;
+      unit.navIndex = idx;
+      const wp = path[idx];
+      if (wp && dist(unit.pos, wp) > 0.05 && (idx < path.length - 1 || d > stopAt)) aim = wp;
+    }
+    const dd = dist(unit.pos, aim);
+    if (dd <= 1e-6) return dist(unit.pos, dest) <= stopAt;
+    const isFinal = aim.x === dest.x && aim.y === dest.y;
+    const step = isFinal ? Math.min(Math.max(0, d - stopAt), speed * TICK) : Math.min(dd, speed * TICK);
+    if (step > 1e-6) {
+      const dir = norm(sub(aim, unit.pos));
+      unit.facing = dir;
+      this.steerMove(unit, dir.x * step, dir.y * step);
+    }
+    return dist(unit.pos, dest) <= stopAt + 1e-4;
   }
 
-  private nearestEnemy(unit: UnitState, maxDist: number, anchor?: Vec2): UnitState | null {
-    let best: UnitState | null = null;
-    let bestD = Infinity;
+  private priorityTarget(unit: UnitState, maxDist: number, anchor?: Vec2): UnitState | null {
     const ref = anchor ?? unit.pos;
-    for (const e of this.units) {
-      if (!e.alive || e.team === unit.team) continue;
-      const d = dist(e.pos, ref);
-      if (d <= maxDist && d < bestD) { best = e; bestD = d; }
-    }
-    return best;
+    const pool = this.units.filter((e) => e.alive && e.team !== unit.team && dist(e.pos, ref) <= maxDist);
+    return pickPriorityTarget(unit, pool, (u) => this.effectiveMaxHealth(u), ref);
+  }
+
+  private hasActiveOrder(unit: UnitState): boolean {
+    return unit.order === 'attack' || unit.order === 'attackMove' || unit.order === 'move' || !!unit.casting || !!unit.queuedCastPending;
   }
 
   private updateOrders(unit: UnitState, dt: number): void {
+    // Si terminó (o se interrumpió) un lanzamiento encolado, continúa con la cola.
+    if (unit.queuedCastPending && !unit.casting) {
+      unit.queuedCastPending = false;
+      this.advanceOrderQueue(unit);
+      if (unit.casting || unit.queuedCastPending) return;
+    }
     if (this.isStunned(unit)) return;
     const range = this.getAttackRange(unit);
     let target: UnitState | undefined;
     if (unit.order === 'attack') {
       target = this.get(unit.attackTargetId);
-      if (!target || !target.alive) { unit.attackTargetId = null; unit.order = 'idle'; target = undefined; }
+      if (!target || !target.alive) {
+        unit.attackTargetId = null;
+        unit.order = 'idle';
+        target = undefined;
+        this.advanceOrderQueue(unit);
+        if (this.hasActiveOrder(unit)) return;
+      }
     } else if (unit.order === 'attackMove' || unit.order === 'hold' || unit.order === 'idle') {
       target = this.get(unit.attackTargetId);
       if (!target || !target.alive) {
-        const acquire = unit.order === 'attackMove' ? range + 6.5 : range + 1.0;
-        target = this.nearestEnemy(unit, acquire, unit.pos) ?? undefined;
+        let acquire = range + 1.0;
+        if (unit.order === 'attackMove') acquire = range + 6.5;
+        else if (unit.order === 'idle') {
+          if (unit.stance === 'aggressive') acquire = range + 6.5;
+          else if (unit.stance === 'hold') acquire = range + 0.15;
+        }
+        target = this.priorityTarget(unit, acquire, unit.pos) ?? undefined;
         unit.attackTargetId = target?.id ?? null;
       }
     }
-
     if (target) {
       const d = dist(unit.pos, target.pos);
       const reach = range + target.radius + unit.radius * 0.5;
-      unit.facing = norm(sub(target.pos, unit.pos));
-      if (d <= reach) {
-        if (unit.autoAttackCooldown <= 0 && !this.cannotAttack(unit)) this.performAutoAttack(unit, target);
+      const canChase = unit.order === 'attack' || unit.order === 'attackMove' || (unit.order === 'idle' && unit.stance === 'aggressive');
+      if (!canChase && unit.order !== 'attack' && d > reach + 1.2) {
+        // Objetivo automático fuera de alcance: se olvida para poder elegir otro.
+        unit.attackTargetId = null;
+        target = undefined;
+      } else {
+        unit.facing = norm(sub(target.pos, unit.pos));
+        if (d <= reach) {
+          if (unit.autoAttackCooldown <= 0 && !this.cannotAttack(unit)) this.performAutoAttack(unit, target);
+          return;
+        }
+        if (canChase && this.canMoveNow(unit)) this.moveToward(unit, target.pos, Math.max(0, reach * 0.9));
         return;
       }
-      if ((unit.order === 'attack' || unit.order === 'attackMove') && this.canMoveNow(unit)) {
-        this.moveToward(unit, target.pos, Math.max(0, reach * 0.9));
-      }
-      return;
     }
 
     if ((unit.order === 'move' || unit.order === 'attackMove') && unit.moveTarget) {
@@ -2549,6 +2775,10 @@ export class World {
       if (this.moveToward(unit, unit.moveTarget, 0.12)) {
         unit.moveTarget = null;
         unit.order = 'idle';
+        unit.navPath = null;
+        unit.navTarget = null;
+        unit.navIndex = 0;
+        this.advanceOrderQueue(unit);
       }
     }
   }
@@ -2690,6 +2920,7 @@ export class World {
     if (this.result) return;
     const score: [number, number] = [this.aliveOn(0), this.aliveOn(1)];
     this.result = { winner, reason, score, duration: this.time };
+    this.emitSfx('finish', { team: winner ?? undefined, power: reason === 'timeout' ? 0.6 : 1 });
     this.log(winner === null ? 'Empate.' : 'Victoria del equipo ' + (winner === 0 ? 'Azul' : 'Rojo') + ' (' + score[0] + '-' + score[1] + ').', winner ?? undefined, 'system');
   }
 

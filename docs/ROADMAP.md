@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.3.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.4.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -39,8 +39,16 @@ Estado de partida: **v0.3.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 ## Secuencia recomendada
 
 1. **Sprint A (usabilidad + análisis inmediato)** — ✅ **completado**: pestañas/orden/filtros del resumen con persistencia, overheal/escudos absorbidos y barras por jugador, atajos de cámara (flechas, doble clic, minimapa clicable), código de build compartible (`AZR1.`), e importación de las 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0.
-2. **Sprint B (jugabilidad)**: pathfinding/obstáculos y formación, cola de órdenes con `Mayús`, posturas/prioridades de objetivo, audio procedural básico.
+2. **Sprint B (jugabilidad)** — ✅ **completado**: pathfinding A* con suavizado alrededor de obstáculos y formación en bloque, cola de órdenes con `Mayús` (con cancelación por `S` y soporte en replays/online/turnos), posturas Agresiva/Defensiva/Mantener y prioridades (cercano/menos salud/sanador/jefe-héroe) con foco visible, y audio procedural WebAudio con silencio/volumen.
 3. **Sprint C (análisis avanzado + contenido)**: timeline sincronizada con replay y heatmap, comparador A/B con varias semillas e informe exportable, mapa nuevo + modo de objetivo, jefes con fases.
+
+### Estado del Sprint B
+
+- [x] Pathfinding A* y suavizado de ruta en `navigation.ts`; unidades que rodean pilares/rocas/ruinas.
+- [x] Formación en bloque para mover/atacar-mover en grupo (tiempo real y planificación por turnos).
+- [x] Cola de órdenes con `Mayús` (mover/atacar/atacar-mover/lanzar), cancelación con `S`, límite de 8 y registro en `recordedCommands`.
+- [x] Posturas y prioridades por unidad con comandos deterministas y retícula de foco sobre el objetivo.
+- [x] Audio procedural WebAudio (golpes, escuelas de hechizo, curación, escudos, telegráfico, muerte, resultado) con botón de silencio y volumen persistidos.
 
 ### Estado del Sprint A
 

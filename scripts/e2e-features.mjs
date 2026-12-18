@@ -158,6 +158,25 @@ await page.waitForSelector('.battle-screen', { timeout: 10000 });
 await sleep(1500);
 assert((await page.$('.summary-panel')) !== null, 'panel de resumen visible por defecto');
 assert((await page.$('.battle-minimap')) !== null, 'minimapa visible');
+// Controles tácticos (postura/prioridad) y sonido procedural.
+assert((await page.$('.tactic-controls select[aria-label="Postura de combate"]')) !== null, 'selector de postura visible');
+assert((await page.$('.sfx-controls button')) !== null, 'control de sonido visible');
+await page.select('.tactic-controls select[aria-label="Postura de combate"]', 'aggressive');
+await sleep(120);
+assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Postura'), 'aviso de cambio de postura');
+await page.select('.tactic-controls select[aria-label="Prioridad de objetivo"]', 'healer');
+await sleep(120);
+assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Prioridad'), 'aviso de cambio de prioridad');
+// Cola de órdenes con Mayús: dos clics derechos encadenados dejan una orden en cola.
+const qrect = await page.$eval('canvas.battle-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 }; });
+await page.keyboard.down('Shift');
+await page.mouse.click(qrect.x, qrect.y, { button: 'right' });
+await sleep(100);
+await page.mouse.click(qrect.x + 45, qrect.y + 25, { button: 'right' });
+await page.keyboard.up('Shift');
+await sleep(180);
+assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Encolar'), 'aviso de orden encolada');
+assert((await page.$('.status-pill.queue')) !== null, 'indicador de cola en la ficha de unidad');
 // Filtros del resumen (Mi equipo) y persistencia de preferencias.
 await page.evaluate(() => [...document.querySelectorAll('.sum-filter button')].find((b) => b.textContent?.includes('Mi equipo'))?.click());
 await sleep(150);

@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 106 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, QoL y batería de balance |
+| `npm test` | 113 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -121,6 +121,9 @@ Los puntos de color junto a las habilidades indican fidelidad: verde = Fiel, ám
 - Líneas y aros dorados o rojizos: órdenes preparadas en modo por turnos.
 - Círculo claro alrededor de las unidades seleccionadas.
 - **Vista isométrica**: el terreno se inclina y se comprime en profundidad; las unidades y obstáculos muestran volumen vertical y se ordenan por profundidad, mientras que las sombras, áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el plano del suelo. Las fichas de unidad siguen siendo seleccionables con clic o caja de selección en pantalla. La cámara se gira con los botones 45° o con `Alt`+arrastrar, se **desplaza libremente por el mapa** arrastrando con el botón derecho o central, con las **flechas del teclado** o con el **minimapa**, y se acerca/aleja con la rueda del ratón (hacia el punto bajo el cursor) o los botones de zoom (45 %–350 %). Un **doble clic sobre una unidad** centra la cámara en ella; el botón de enfocar restablece centro, giro y zoom. El **minimapa** (esquina inferior derecha) muestra el mapa completo, obstáculos, unidades vivas, foco y polígono visible, y permite hacer clic o arrastrar para mover la cámara.
+- **Movimiento táctico, formación y cola**: las unidades calculan rutas A* alrededor de pilares, rocas y ruinas (la línea de orden sigue los waypoints). Mover o atacar-mover en grupo despliega una formación en bloque con destinos separados. En tiempo real, **Mayús + clic derecho o Mayús + habilidad** encola la orden tras la actual (hasta 8 por unidad; la siguiente orden encolada se dibuja en ámbar discontinuo y la ficha muestra «Cola: N»); `S`, «Mantener» o una orden normal cancelan la cola.
+- **Posturas, prioridad y foco**: en la ficha de la unidad (y en la tarjeta al pasar el ratón) puedes elegir **Postura** (Agresiva persigue y ataca enemigos cercanos; Defensiva solo responde si se acercan; Mantener no persigue) y **Prioridad** (Más cercano, Menos salud, Sanador, Jefe / héroe: jefe si está en alcance, si no el enemigo con más daño acumulado). El objetivo fijado por las unidades seleccionadas se marca con una retícula roja animada y un contador de foco si varias unidades lo comparten.
+- **Sonido procedural**: botón de altavoz y control de volumen en la barra superior (preferencias guardadas); los golpes, hechizos por escuela, curas, escudos, avisos de telegráfico enemigo, muertes y resultado se sintetizan con WebAudio sin ficheros externos. El clic de interfaz/órdenes también suena suavemente.
 - **Resumen de batalla lateral (ocultable y con pestañas)**: el panel derecho tiene tres pestañas persistidas: **Resumen**, **Unidades** y **Registro**. En Resumen se muestran totales por equipo y por jugador con **daño**, **DPS** (daño / tiempo de combate), **curación eficaz**, **HPS**, **overheal** (curación desperdiciada), **daño recibido**, **DTPS**, **escudos absorbidos**, bajas y CC aplicado, además de barras comparativas por métrica. Puedes filtrar por **Ambos / Mi equipo / Rival** y ordenar por daño, DPS, curación, recibido o nombre (preferencias guardadas en `localStorage`). Al hacer clic en un jugador se despliega su desglose por habilidad (icono, daño, curación eficaz, escudos absorbidos, overheal, lanzamientos e impactos). El botón **Resumen** de la barra superior oculta o muestra todo el panel lateral para ganar espacio de campo.
 
 ### Paneles
@@ -165,6 +168,9 @@ Al pulsar una habilidad que requiere objetivo, la barra de estado indica el tipo
 | Minimapa (inferior derecha) | Clic o arrastre para mover la cámara; muestra unidades vivas, obstáculos y encuadre visible. |
 | Botón **Resumen** (barra superior) | Ocultar o mostrar el panel lateral de resumen de batalla. |
 | Pestañas del panel lateral | **Resumen** (métricas), **Unidades** (roster/órdenes) y **Registro** (combate); la pestaña activa se recuerda. |
+| `Mayús` + clic derecho / Mayús + habilidad (tiempo real) | Encolar mover/atacar/atacar-mover/lanzar tras la orden actual. `S` o una orden normal cancelan la cola. |
+| Ficha de unidad: Postura / Prioridad | Cambiar la postura (Agresiva, Defensiva, Mantener) y la prioridad (Más cercano, Menos salud, Sanador, Jefe/héroe) de las unidades seleccionadas. |
+| Botón de sonido / volumen (barra superior) | Silenciar o activar el audio procedural y ajustar el volumen (se guarda en `localStorage`). |
 
 Las órdenes se aplican a todas las unidades seleccionadas. Las que no tengan la habilidad, estén en enfriamiento, sin energía o no puedan actuar simplemente la ignoran.
 

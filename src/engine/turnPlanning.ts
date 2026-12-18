@@ -33,25 +33,31 @@ export function planTurnCommand(
   partial: Omit<Command, 'tick' | 'player'>,
   player: TeamId,
 ): Command[] {
+  if (partial.type === 'stance' || partial.type === 'priority') {
+    return [...queue, { ...partial, tick: 0, player }];
+  }
   if (partial.type === 'stop' || partial.type === 'hold') {
-    return queue.filter((c) => !c.unitIds.some((id) => partial.unitIds.includes(id)));
+    return queue.filter((c) => c.type === 'stance' || c.type === 'priority' || !c.unitIds.some((id) => partial.unitIds.includes(id)));
   }
   if (!PRIMARY_ORDER_TYPES.has(partial.type) && partial.type !== 'cast') {
     return queue;
   }
   const affected = new Set(partial.unitIds);
-  // Una nueva acción sustituye cualquier orden anterior de las unidades afectadas.
-  const next = queue.filter((c) => !c.unitIds.some((id) => affected.has(id)));
-  for (const id of partial.unitIds) {
-    const unit = world.get(id);
-    if (!unit || !unit.alive || unit.team !== player) continue;
-    const cmd: Command = { ...partial, unitIds: [id], tick: 0, player };
+  // Una nueva acción sustituye cualquier orden anterior de las unidades afectadas;
+  // las órdenes tácticas (postura/prioridad) no consumen la acción del turno.
+  const baseNext = queue.filter((c) => c.type === 'stance' || c.type === 'priority' || !c.unitIds.some((id) => affected.has(id)));
+  const liveUnits = partial.unitIds.map((id) => world.get(id)).filter((u): u is UnitState => !!u && u.alive && u.team === player);
+  const formation = (partial.type === 'move' || partial.type === 'attackMove') && partial.pos && liveUnits.length > 1
+    ? world.formationTargets(liveUnits, partial.pos)
+    : null;
+  for (const unit of liveUnits) {
+    const cmd: Command = { ...partial, unitIds: [unit.id], tick: 0, player };
     if ((partial.type === 'move' || partial.type === 'attackMove') && partial.pos) {
-      cmd.pos = world.clampMoveOrder(unit, partial.pos, turnMoveRange(world, unit));
+      cmd.pos = world.clampMoveOrder(unit, formation?.get(unit.id) ?? partial.pos, turnMoveRange(world, unit));
     }
-    next.push(cmd);
+    baseNext.push(cmd);
   }
-  return next;
+  return baseNext;
 }
 
 /**
@@ -60,9 +66,11 @@ export function planTurnCommand(
  */
 export function clampTurnOrders(world: World, commands: Command[]): Command[] {
   const byUnit = new Map<string, Command>();
+  const tactics: Command[] = [];
   for (const c of commands) {
+    if (c.type === 'stance' || c.type === 'priority') { tactics.push({ ...c }); continue; }
     if (c.type === 'stop' || c.type === 'hold') {
-      for (const id of c.unitIds) byUnit.delete(id);
+      for (const id of c.unitIds) { byUnit.delete(id); tactics.filter((t) => !t.unitIds.some((uid) => c.unitIds.includes(uid))); }
       continue;
     }
     if (!PRIMARY_ORDER_TYPES.has(c.type) && c.type !== 'cast') continue;
@@ -76,7 +84,7 @@ export function clampTurnOrders(world: World, commands: Command[]): Command[] {
       byUnit.set(id, cmd);
     }
   }
-  return [...byUnit.values()];
+  return [...tactics, ...byUnit.values()];
 }
 
 /**
@@ -87,7 +95,7 @@ export function duplicateTurnUnits(commands: Command[]): string[] {
   const seen = new Set<string>();
   const dup = new Set<string>();
   for (const c of commands) {
-    if (c.type === 'stop' || c.type === 'hold') continue;
+    if (c.type === 'stop' || c.type === 'hold' || c.type === 'stance' || c.type === 'priority') continue;
     for (const id of c.unitIds) {
       if (seen.has(id)) dup.add(id);
       seen.add(id);
