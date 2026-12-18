@@ -1,0 +1,36 @@
+# Changelog
+
+Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
+
+## [0.1.0] — 2026-12-18
+
+Primera versión pública del simulador. Incluye:
+
+### Motor de combate
+- Motor RTS determinista propio con las fórmulas del cliente de Albion Online: escalado por poder de habilidad/IP, armadura y resistencia mágica, resiliencia por foco, escalado de AoE (+8 % por objetivo), resistencia y repetición decreciente de CC, escudos, DoT/HoT, healing sickness y costes de energía.
+- Datos T7.0 reales de `ao-data/ao-bin-dumps` (commit fijado en `data/lock.json`): 137 armas (129 de combate + 8 bastones de cambiaformas), 18 manos secundarias, cascos, petos, botas, capas, pociones, comidas, 8 jefes T8 y 8 transformaciones; 1831 hechizos (1562 fieles, 145 adaptados, 0 limitados).
+- Combos (`multispell`) con ventana, auto-lanzamiento y enfriamiento de castigo; eventos activos (`applyeffectoneventactive`); Resurrección, Triple patada, Furia del Cielo, Enlace de almas y cambiaformas.
+- Casteo vs canalización con tiempos del cliente (`@castingtime`, pulsos de canalización, `hitdelay`), cooldowns `@recastdelay`, CDR y `timeoutcooldown` de combos.
+- Habilidades de suelo vs objetivo (`ground`, `enemy`, `ally`, `self`, `any`, `corpse`), interrupción de casteo/canalización al moverse o recibir CC y zonas de aviso (telegráfico) de 1,0 s para habilidades de área enemigas.
+- Modos de juego: tiempo real con pausa/velocidad 2× y por turnos WEGO (una acción por unidad y turno, resolución de 2,0 s).
+- PvE contra 8 jefes T8 con escalado 1vBoss/5vBoss/10vBoss/20vBoss y IA específica de jefes.
+- IA para equipos PvP, 3 mapas, 3 ritmos y simulación determinista con semilla.
+
+### Interfaz
+- Lobby vs IA y PvP online (salas privadas con código, relay WebSocket sin lógica de combate, tiempo real y turnos).
+- Editor de builds con validación, biblioteca local de equipos y builds, comparador A/B, replays deterministas con importación/exportación y exportación CSV de resultados.
+- Batalla RTS: selección múltiple y caja de selección, grupos de control (`Ctrl`/`⌘`/`Mayús` + `1…6`), órdenes de movimiento/ataque/ataque-movimiento, feedback visual de órdenes, tooltips completos, tarjeta de unidad al pasar el ratón, registro de combate y guía interactiva de ejemplo.
+- **Vista de batalla 2.5D**: selector Cenital / Isométrico, rotación de cámara (botones 45°, `Alt`+arrastrar o botón central) y zoom (rueda o botones). Proyección afín del suelo para áreas, telegráficos, líneas de rango y apuntado; unidades y obstáculos con volumen vertical y orden por profundidad.
+- Iconos de objetos y hechizos desde la API oficial de render de Albion Online con respaldos locales.
+
+### Pruebas y calidad
+- 96 tests unitarios y de simulación (fórmulas, builds, combate, determinismo, turnos, jefes, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, QoL y balance).
+- Batería automática de batallas y balance (`sim`, `sim:quick`, `sim:check`, `sim:full`) con validación estricta en CI y desde la propia app.
+- 4 pruebas E2E con Chrome real (`e2e:local`, `e2e:online`, `e2e:turns`, `e2e:features`).
+- Validación de dataset (`data:check`), typecheck de TypeScript y build de producción (`npm run validate`).
+
+### Documentación y distribución
+- Manual de usuario completo (`docs/MANUAL.md` y manual in-app), fidelidad (`docs/FIDELITY.md`), balance (`docs/BALANCE.md`), pipeline de datos (`docs/DATA_PIPELINE.md`), protocolo PvP (`docs/PVP_PROTOCOL.md`) y guía de publicación (`docs/PUBLISHING.md`).
+- Empaquetado portable sin dependencias para **Windows x64**, **Linux x64**, **macOS arm64** y **macOS x64** con runtime oficial de Node.js incluido, lanzadores nativos y sumas SHA-256.
+- GitHub Actions: CI en cada push/PR y workflow de Release automático al publicar un tag `v*`.

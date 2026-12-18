@@ -1,0 +1,261 @@
+# Albion ZvZ RTS
+
+Simulador táctico RTS de batallas ZvZ de **Albion Online** para **5v5, 10v10 y 20v20**, además de **encuentros PvE contra 8 jefes reales** en **1vBoss, 5vBoss, 10vBoss y 20vBoss**. Pensado para probar composiciones y builds antes de llevarlas al juego real.
+
+- Todos los objetos y habilidades son **T7.0 (Normal, sin encantar)**, extraídos de [`ao-data/ao-bin-dumps`](https://github.com/ao-data/ao-bin-dumps) (commit fijado en `data/lock.json`) y compilados con un pipeline reproducible. También se compilan `mobs.json` (jefes PvE) y `transformations.json` (formas de cambiaformas).
+- Motor de combate propio con las fórmulas del cliente: escalado por poder de habilidad e IP, armadura/resistencia mágica, resiliencia por foco, escalado de AoE, resistencia y repetición decreciente de CC, tiempos de lanzamiento y costes de energía.
+- **Combos (multispell)** de varias pulsaciones con ventana, auto-lanzamiento y enfriamiento de castigo; **eventos activos** (`applyeffectoneventactive`); **Resurrección, Triple patada, Furia del Cielo y Enlace de almas**; **8 cambiaformas** con estadísticas y habilidades propias.
+- **Una acción por unidad y turno** en WEGO (una nueva orden sustituye a la anterior y cada unidad lanza como máximo una habilidad por turno; además nunca se pueden lanzar dos habilidades en el mismo tick).
+- **Suelo vs objetivo y casteo vs canalización**: cada habilidad se clasifica por tipo de objetivo (suelo con área, objetivo enemigo/aliado/cualquiera/derribado o propia) y por ejecución (instantánea, casteo o canalización por pulsos); mover, ser desplazado, aturdir o silenciar interrumpe tanto el casteo como la canalización.
+- **Tiempos fieles al cliente**: enfriamiento = `@recastdelay` (0 significa sin enfriamiento: Fire Bolt, Ice Shard, Proyectil inestable, Imitar…), casteo = `@castingtime` (con reducción de casteo) y canalización = `initial + (pulsos − 1) × intervalo` (p. ej. Rayo de hielo 10 × 0,3 s = 2,7 s; Lluvia de flechas 1,5 s; Temblor sísmico 1,6 s; Artillería de fuego 1,5 s de casteo + 3,0 s de canal). Los pulsos respetan `IfChannelTick`, áreas ligadas a la canalización y `hitdelay` de cada ráfaga.
+- **Zonas de aviso (telegráfico)**: las habilidades de área de los equipos enemigos marcan su zona de efecto/daño (círculo, cono o línea) y solo la resuelven al impactar, dando tiempo a moverse fuera. En PvE se marcan las del equipo enemigo; en PvP las de ambos bandos.
+- **Iconos**: objetos desde la API oficial de render de Albion Online; habilidades desde la API oficial de hechizos (`/v1/spell/…`) con respaldo en All Things Albion y en el icono del objeto (p. ej. pociones), y fallback local de iniciales.
+- **Vista de batalla 2.5D**: selector **Cenital / Isométrico** en la barra superior, rotación de cámara (botones de 45°, `Alt`+arrastrar o botón central) y zoom (rueda del ratón o botones). Áreas de suelo, zonas de aviso, líneas de rango y clics se proyectan sobre el terreno, y las unidades y obstáculos se dibujan con volumen vertical ordenado por profundidad.
+- Interfaz RTS en tiempo real: selección múltiple, **grupos de control**, **feedback visual de órdenes**, órdenes de movimiento/ataque/ataque-movimiento, habilidades Q/W/E/R/D/F/1, canalizaciones, pausa y velocidad 2× en modo local.
+- Dos ritmos: **tiempo real** (pausa y 2× en local) y **por turnos WEGO** (ambos bandos planifican y se resuelven 2,0 s por turno).
+- **Calidad de vida**: biblioteca local para guardar/cargar equipos y builds, **comparador A/B** con IA, **replays deterministas** con importación/descarga y exportación de resultados en CSV.
+- **Pruebas automáticas de batallas y balance**: botón «Pruebas automáticas» en la app y programa de consola (`npm run sim`, `sim:quick`, `sim:check`, `sim:full`) que ejecuta baterías IA vs IA (PvP 5v5/10v10/20v20, jefes en 1vBoss/5vBoss/10vBoss/20vBoss y rondas por turnos) y reporta victorias, métricas y anomalías (ver [`docs/BALANCE.md`](docs/BALANCE.md)).
+- **Manual de instrucciones** dentro de la app (9 secciones) y en [`docs/MANUAL.md`](docs/MANUAL.md), además de una **batalla de ejemplo** guiada contra IA fácil.
+- Dos modos de juego: **vs IA** (editas ambos equipos) y **PvP online** por salas privadas con código y simulación determinista lockstep, en tiempo real o por turnos.
+- 96 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
+
+> Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.
+
+---
+
+## Descargas y releases
+
+Cada release de GitHub incluye paquetes portables **sin necesidad de instalar Node.js** (runtime oficial incluido) para:
+
+| Sistema | Archivo | Lanzador |
+| --- | --- | --- |
+| Windows x64 | `albion-zvz-rts-<versión>-windows-x64.zip` | `Iniciar.cmd` |
+| Linux x64 | `albion-zvz-rts-<versión>-linux-x64.tar.gz` | `iniciar.sh` |
+| macOS Apple Silicon | `albion-zvz-rts-<versión>-macos-arm64.zip` | `Iniciar.command` |
+| macOS Intel | `albion-zvz-rts-<versión>-macos-x64.zip` | `Iniciar.command` |
+
+Descomprime el paquete, ejecuta el lanzador y se abrirá `http://127.0.0.1:8877` (interfaz + relay WebSocket para PvP online). El puerto se puede cambiar con `PORT`. Cada paquete incluye `LEEME.txt`, la documentación, la licencia del runtime de Node.js y el ejecutable para tu sistema; el proceso de publicación, CI y empaquetado local está en [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+
+---
+
+## Inicio rápido
+
+Requisitos: Node 20+ (probado con Node 26) y npm.
+
+```bash
+npm install
+npm run dev:full      # Vite en http://127.0.0.1:5173 + relay WS en :8877
+```
+
+Abre `http://127.0.0.1:5173`. También puedes arrancar por separado:
+
+```bash
+npm run dev           # solo interfaz
+npm run dev:server    # solo relay WebSocket (necesario para PvP online)
+```
+
+Producción:
+
+```bash
+npm run build
+npm start             # http://127.0.0.1:8877 (interfaz + WebSocket en el mismo puerto)
+```
+
+## Scripts
+
+| Script | Qué hace |
+| --- | --- |
+| `npm run dev` / `dev:full` | Desarrollo de la interfaz / interfaz + relay |
+| `npm run build` / `npm start` | Build de Vite / servidor de producción con estáticos + WS |
+| `npm run data:sync` | Descarga `items.json`, `spells.json`, `localization.json`, `gamedata.json`, `mobs.json` y `transformations.json` del commit actual de ao-bin-dumps y actualiza `data/lock.json` |
+| `npm run data:build` | Compila el dataset T7 (`data/generated/albion.json`: objetos, jefes, transformaciones y hechizos) y el informe de soporte |
+| `npm run data:update` | `data:sync` + `data:build` |
+| `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (incluidos jefes, iconos locales y cambiaformas) |
+| `npm test` | 96 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, QoL y batería de balance) |
+| `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Pruebas automáticas de batallas y balance por consola (ver [`docs/BALANCE.md`](docs/BALANCE.md)) |
+| `npm run validate` | `data:check` + typecheck + tests + build |
+| `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets (Windows x64, Linux x64, macOS arm64/x64) en `release/` con runtime Node incluido |
+| `npm run release:package` | Empaqueta sin rebuild (`-- --target <os-arch>` o `--all`) |
+| `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas de navegador con Chrome + puppeteer-core (requieren `npm start` o `E2E_URL`): batalla local, PvP tiempo real, tutorial + PvP por turnos, y biblioteca/comparador/jefes/combos/grupos/replay |
+
+### Actualizar los datos del juego
+
+```bash
+npm run data:update
+npm run validate
+```
+
+`data:sync` fija el commit exacto en `data/lock.json`; `data:build` comprueba que los ficheros crudos coinciden con ese lock. Los crudos (`data/raw/`, ~150 MB) no se versionan; el dataset compilado (`data/generated/albion.json`, ~2,6 MB) sí.
+
+Estado actual de la fuente: commit `d277a5cf8a` (2026-11-26), `http://github.com/ao-data/ao-bin-dumps`.
+
+## Cómo jugar
+
+> Manual completo paso a paso: [`docs/MANUAL.md`](docs/MANUAL.md) o el botón **📖 Manual de instrucciones** de la portada.
+
+### Aprender con la batalla de ejemplo
+
+En la portada pulsa **Batalla de ejemplo** y elige **Tiempo real** o **Por turnos**. Se juega un 5v5 contra una IA fácil (no usa habilidades ni pociones) con una guía interactiva de 7 pasos: seleccionar, mover, atacar, usar Q, usar E, beber poción y ganar.
+
+### Flujo local vs IA
+
+1. **Preparar batalla contra la IA**.
+2. Elige **Formato PvP** (5v5 / 10v10 / 20v20) o un **Encuentro PvE** (1 vs Jefe / 5 vs Jefe / 10 vs Jefe / 20 vs Jefe) y, si es PvE, el jefe entre los 8 disponibles. Elige también mapa y ritmo (**Tiempo real** o **Por turnos**) y edita cualquier ranura de tu equipo con «Editar build».
+3. **Iniciar batalla / encuentro**. Juegas con el equipo Azul; la IA controla el equipo Rojo (o al jefe y sus habilidades).
+
+### Encuentros contra jefes (PvE)
+
+- 8 jefes T8 reales extraídos de `mobs.json`, con retrato local (`public/bosses/`), nombre ES/EN, estadísticas reales (HP, armadura, resistencia mágica, resistencia a CC, daño, velocidad, poder de habilidad) y hasta 7 habilidades de su IA con enfriamiento.
+- Jefes incluidos: **Azaryon, el Dragón de Fuego**, **Constructor avaloniano**, **Capitán caballero avaloniano**, **Jefe de guerra**, **Caballero de Morgana**, **Basilisco de cristal avaloniano**, **Sir Bedivere (Rey herido de Avalon)** y **Archimaga avaloniana**.
+- Escalado por tamaño de equipo (HP / daño): 1vBoss 3,5 % / 36 %; 5vBoss 15 % / 60 %; 10vBoss 32 % / 80 %; 20vBoss 100 % / 100 % (ficha real). Las plantillas del jugador son DPS de fuego en 1vBoss, y las plantillas ZvZ 5v5/10v10/20v20 en el resto.
+- La IA del jefe (`BossAIController`) elige objetivos por rango, agrupa objetivos para habilidades de área y respeta enfriamientos/energía; funciona en tiempo real y por turnos.
+- Los jefes conservan su resistencia a CC real (87 380 / 99 999 en los datos del cliente), por lo que el control de masas apenas les afecta.
+
+### Controles en batalla
+
+| Entrada | Acción |
+| --- | --- |
+| Clic izquierdo | Seleccionar unidad; en vacío, iniciar caja de selección |
+| Arrastrar con botón izquierdo | Seleccionar varias unidades |
+| Mayús + clic | Añadir/quitar de la selección |
+| Clic derecho | Mover; sobre enemigo, atacar; cancela apuntado de habilidad |
+| `A` y clic izquierdo | Ataque-movimiento (avanzar atacando lo que se cruce) |
+| `S` / `H` | Parar / mantener posición |
+| `Q`, `W`, `E` | Habilidades del arma (con `COMBO` si hay multispell activo) |
+| `R` | Habilidad activa del pecho |
+| `D` | Habilidad activa del casco |
+| `F` | Habilidad activa de las botas |
+| `1` | Poción |
+| `Ctrl`/`⌘` + `1…6` | Guardar la selección en un grupo de control |
+| `Mayús`/`Alt` + `1…6` | Seleccionar el grupo de control 1–6 |
+| Rueda del ratón sobre el campo | Acercar / alejar la cámara (0,65×–1,7×) |
+| `Alt` + arrastrar / botón central | Girar la cámara en vista isométrica |
+| `Espacio` | Pausa (solo tiempo real vs IA) |
+| `Enter` | Finalizar turno (modo por turnos) |
+| `Esc` | Cancelar apuntado |
+
+Al pulsar una habilidad que requiere objetivo, la barra inferior indica el modo: clic izquierdo sobre el objetivo o el suelo para lanzarla; clic derecho o `Esc` para cancelar. Las unidades que no tengan esa habilidad, estén en enfriamiento o sin energía simplemente no la lanzan. Al confirmar una orden aparece un aviso breve (p. ej. «➜ Mover · 3 unidades») y un aro en el destino u objetivo.
+
+### Tipos de objetivo, casteo y canalización
+
+- **Habilidades de suelo (área)**: se apuntan con clic izquierdo a un punto del terreno. La vista previa dibuja el círculo de área sobre el punto (o el cono/línea que sale de tu unidad hacia el cursor para habilidades direccionales) y afectan a todas las unidades enemigas dentro de la zona. El botón de la habilidad muestra la etiqueta `SUELO` y el tooltip indica el radio (p. ej. «Suelo · área 3 m»).
+- **Habilidades de objetivo**: requieren clic izquierdo sobre una unidad válida. La vista previa marca la unidad objetivo con un aro y esquinas (en gris si está fuera de rango) y, si el hechizo tiene área alrededor del objetivo, dibuja también ese radio. Si haces clic en el suelo no se lanzan. Etiquetas: `ENEM.` (enemigo), `ALIADO`, `PROPIA`, `CUALQ.` (cualquier unidad: Enlace de almas, Atadura, Marca de sacrificio, Intercambio, Sombra interior, Imitar, Prisión glacial, etc.) y `DERRIB.` (aliado derribado para Resurrección).
+- **Casteo vs canalización**: las habilidades con **tiempo de casteo** muestran una barra amarilla sobre la unidad y se ejecutan al completarla; las de **canalización** muestran una barra azul segmentada por pulsos y aplican sus efectos repetidamente mientras duran (algunas tienen casteo y después canalización, p. ej. Artillería de fuego). El tooltip y el editor muestran «Instantánea», «Casteo X s», «Canalización D s · N pulsos cada X s» o ambos, con el enfriamiento base y, en combos, la ventana y el enfriamiento si caduca. La duración de canalización sigue la fórmula del cliente `initial + (pulsos − 1) × intervalo` y el primer pulso se aplica en `initial` (inmediato si es 0); el último coincide con el fin de la canalización. El enfriamiento empieza al activar la habilidad (también durante casteo/canalización) y las habilidades con `@recastdelay` 0 no tienen espera tras el casteo.
+- **Interrupción al moverse**: si una unidad que está casteando o canalizando recibe una orden de movimiento/ataque (o es desplazada por empuje/tirón/arrastre, o es aturdida o silenciada), la habilidad se interrumpe en ambos casos: no termina su efecto ni aplica más pulsos. Un aliado que simplemente se cruza no interrumpe el casteo. Mientras la unidad castea o canaliza no se pueden lanzar otras habilidades con ella.
+- En el editor de builds, la vista previa de cada habilidad indica su tipo de objetivo, el tipo de ejecución y si se interrumpe al moverse.
+
+### Combos, habilidades especiales y cambiaformas
+
+- **Multispell**: tras un lanzamiento inicial se abre la ventana del nodo `multispell` (2,5 s Golpe desgarrador, 4 s Disparo rápido, 6 s Imagen Fantasma, 8 s Enlace de almas…). El botón de la habilidad se ilumina con la etiqueta `COMBO` y muestra el siguiente hechizo; volver a pulsar la misma tecla ejecuta el seguimiento con su propio coste y enfriamiento. Si la ventana caduca se aplica el `timeoutcooldown`. Cadenas con `autoactivatenextmultispell` (p. ej. Tiro de halcón o Puñetazo en picado) se autoactivan al agotarse la ventana; `castableonlyonce: false` permite repetir el seguimiento dentro de la ventana (Flecha Celeste de Furia del Cielo, con intervalo mínimo de 0,5 s). La IA también encadena combos.
+- **Eventos activos** (`applyeffectoneventactive`): escuchas registradas en unidades que disparan un hechizo al ocurrir `AutoAttack` (Flechas explosivas), `ReceiveDamage` / `ReceiveDirectDamage` (Salvavidas, escudos reactivos), `DoDirectDamage` (Furia de sangre, impulso de hacha), `SpellRemoved` / `SpellRemoved_TerminatedPrematurely` (fin de escudo sagrado), `CastFinished`, `GotStunned`, `GotRooted` o `GotSlowed`, con duración, usos, probabilidad y destinatario.
+- **Resurrección** (W del bastón sagrado): revive a un aliado derribado hace menos de 10 s con el 30 % de salud; el resucitado no puede volver a ser resucitado durante 180 s. Los cadáveres resucitables muestran un aro dorado con una cruz; apunta con la habilidad y haz clic sobre ellos.
+- **Triple patada** (W de guantes): carga hacia el punto señalado (mínimo 5 m), golpea 3 veces en 4 m durante 0,5 s y arrastra hasta un jugador enemigo junto al lanzador.
+- **Furia del Cielo** (E del arco de cristal): salta al punto señalado, queda indetectable e intocable 3,75 s y abre la ventana repetible de **Flecha Celeste** (rayos de área de 4 m con 0,5 s entre disparos, hasta 3,5 s); al expirar aplica su enfriamiento de 25 s.
+- **Enlace de almas** (E del bastón de naturaleza avaloniano): dos pulsaciones (ventana de 8 s) para elegir dos objetivos y conectarlos 5 s con un haz azul. Dos aliados comparten el 50 % del daño recibido y el 75 % de la curación recibida; aliado + enemigo redirigen el 10 % del daño del aliado al enemigo y el 50 % de la curación del enemigo al aliado; dos enemigos se infligen el 10 % del daño recibido.
+- **Cambiaformas**: los 8 bastones T7 (`T7_2H_SHAPESHIFTER_*`) están en el editor (rama «Bastón de cambiaformas») y en las plantillas Pantera y Oso. En forma humana usan Q/W compartidas y E = transformación; al transformarse adoptan las estadísticas `*scaled` de `transformations.json` (salud, armadura, resistencias, daño, velocidad, alcance, bonos de daño de habilidad) y sus 3 habilidades propias (Q y W de la forma, E para volver a humano). La salud y la energía conservan su proporción; los enfriamientos humanos siguen corriendo durante la forma y la transformación revierte sola al agotarse su duración.
+
+### Zonas de aviso (telegráfico)
+
+Algunas habilidades de área de los equipos enemigos (jefes PvE, IA rival y, en PvP online, ambos jugadores) **marcan su zona de efecto/daño antes de aplicarla**:
+
+- Se dibuja en el campo un círculo, cono o línea de peligro con el nombre de la habilidad, un relleno que avanza hacia el impacto y un aro interior que se encoge; la zona permanece visible durante todo el aviso.
+- El efecto y el daño se resuelven en el momento del impacto (mínimo 1,0 s; si el hechizo tiene un `hitdelay` mayor, se usa ese tiempo + 0,1 s) y **solo afectan a las unidades que sigan dentro de la zona en ese instante**. Si la unidad se mueve fuera (o detrás del jefe en conos/líneas) antes del impacto, lo esquiva.
+- En local (vs IA y jefes) se marcan las habilidades del equipo Rojo/IA; en PvP online se marcan las de ambos bandos. En replays se conserva la configuración de zonas de aviso.
+- No se marcan hechizos de canalización, dash, arrastre, teletransporte, proyectil, enlace, combos ni transformaciones; tampoco áreas circulares de menos de 2 m o mayores de 16 m ni conos/líneas desproporcionados. Ejemplos marcados: barridos y rayo del Constructor avaloniano, aliento/ruptura/cola de Azaryon, golpe sísmico del Jefe de guerra, petrificación/fuego purificador/ataque de cola del Basilisco, golpe partidor de Sir Bedivere, rayo del cielo de la Archimaga y descarga de energía del Constructor.
+
+### Reglas de build implementadas
+
+- Cada unidad lleva arma, mano secundaria opcional, cabeza, pecho, botas, capa, poción y comida.
+- Un arma a dos manos bloquea la mano secundaria; al cambiar a un arma a dos manos en el editor, la mano secundaria se descarta.
+- Las elecciones de habilidad deben pertenecer a la ranura del objeto; el pecho tiene dos pasivas propias y el resto una.
+- La validación bloquea guardar una build con errores (ranura inválida, habilidad de otro objeto, habilidad «No soportada»).
+- Los datos de objeto son T7.0; los objetos artefacto conservan su IP propia (1025–1100).
+
+### Biblioteca local, comparador A/B y replays
+
+- **Equipos guardados**: en la sala de preparación, «Guardar equipo» guarda la composición del lado con un nombre; «Equipos guardados» permite cargarla en el lado activo, recortando o completando ranuras según el formato actual. Todo se guarda en `localStorage` y se revalida al cargar.
+- **Biblioteca de builds**: en el editor, «Guardar build» (solo sin errores de validación) y «Cargar build».
+- **Comparador A/B**: en la sala (modos PvP), «Comparar A/B» enfrenta tus equipos A (Azul) y B (Rojo) con IA normal en 3, 5 o 10 semillas deterministas (hasta 120 s por batalla) y muestra % de victorias, daño/curación/daño recibido/supervivientes medios y el detalle de cada batalla.
+- **Replays**: las partidas locales se graban automáticamente (configuración inicial + todas las órdenes con su tick, IA incluida) y se reproducen de forma determinista con la misma semilla. En la portada, «Replays» permite ver, descargar, eliminar e importar JSON; en la pantalla de resultados puedes descargar el replay y exportar la tabla de resultados en CSV. El botón «Repetición» permite pausar y cambiar la velocidad.
+
+### Modo por turnos
+
+En modo por turnos el mundo está congelado durante la planificación: cada unidad tiene un rango de movimiento por turno (velocidad efectiva × 2,0 s) marcado con un aro azul; las órdenes de movimiento/ataque se recortan a ese rango. **Cada unidad solo puede preparar una acción por turno** (mover, atacar, atacar-mover o lanzar una habilidad): una orden nueva sustituye por completo a la anterior, incluidas habilidades ya preparadas, y no se pueden encadenar dos habilidades ni combinar movimiento y lanzamiento. Las órdenes se muestran como líneas y aros dorados/rojizos en el mapa y en la lista «Órdenes preparadas». No se aplican hasta finalizar el turno. Al pulsar **Finalizar turno** (o `Enter`), la IA planifica una única acción por unidad sobre el estado congelado, se aplican ambas órdenes y se resuelven 40 ticks (2,0 s) de combate; durante esa ventana el Mundo limita a una habilidad lanzada por unidad (y a una por tick en cualquier ritmo, por lo que nunca se lanzan dos habilidades al mismo tiempo). Enfriamientos y energía solo avanzan durante la resolución. En online por turnos ambos jugadores envían sus órdenes al finalizar y la ronda se resuelve cuando han llegado las dos tramas. Los encuentros contra jefe también funcionan por turnos (el jefe planifica una sola acción por turno con `BossAIController.planTurn`).
+
+## Flujo PvP online
+
+1. Un jugador crea sala (elige modo, mapa, ritmo y su equipo Azul); el otro se une con el código de 4 caracteres.
+2. Ambos editan su composición, la guardan en la sala y pulsan **Listo**. El anfitrión puede elegir ritmo tiempo real o por turnos antes de empezar.
+3. El servidor reparte una semilla y envía a ambos el mismo estado inicial.
+4. **Tiempo real**: lockstep de 100 ms (2 ticks de 50 ms); ambos aplican primero Azul y después Rojo. **Por turnos**: WEGO con planificación en paralelo y resolución de 40 ticks al recibir las dos tramas.
+5. Gana quien elimine al rival o tenga más vida al agotarse los 5 minutos.
+
+El servidor **no ejecuta la lógica de combate**: solo valida equipos, gestiona salas y retransmite tramas. El protocolo está documentado en [`docs/PVP_PROTOCOL.md`](docs/PVP_PROTOCOL.md).
+
+## Arquitectura
+
+```
+scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
+docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md (índice en docs/README.md)
+.github/            workflows/ci.yml (push/PR) y workflows/release.yml (tags v* → releases multiSO)
+data/               lock.json, raw/ (ignorado), generated/albion.json + build-report.json
+server/             relay WebSocket + servidor estático de producción (--serve [--open])
+src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones)
+src/engine/         núcleo determinista: stats, builds, presets, spellmath, world, ai, bossai, bosses, balance, storage, compare, maps
+src/net/            NetClient (salas) y LockstepSession
+src/ui/             MainMenu, TeamBuilder, BuildEditor, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, camera (proyección 2.5D), ResultPanel, ManualModal
+tests/              builds, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, qol, balance (vitest)
+```
+
+Separación clave: **el motor (`src/engine`) no depende de React**. `World` recibe un estado inicial y comandos; el renderizado lee su estado. La IA y el jugador emiten los mismos comandos.
+
+## Pruebas automáticas de batallas y balance
+
+- En la app, botón **Pruebas automáticas** (portada o sala de preparación): ejecuta una batería rápida o estándar y muestra una tabla con enfrentamientos, victorias A/B, duración media, daño/curación medios, zonas de aviso, errores y avisos; permite descargar el informe en JSON o texto.
+- Por consola: `npm run sim` (batería por defecto), `npm run sim:quick` (~25 batallas en ~1 s), `npm run sim:check` (versión estricta para CI), `npm run sim:full` (5 semillas, 3 mapas, todos los tamaños de jefe 1/5/10/20, turnos y `--strict`).
+- El programa (`scripts/balance.mjs`, motor en `src/engine/balance.ts`) acepta opciones como `--battles`, `--bossBattles`, `--modes`, `--maps`, `--bossSizes 1,5,10,20`, `--bosses all`, `--pvpDuration`, `--bossDuration`, `--turns`, `--pvpTelegraph both|b|none`, `--seed`, `--json ruta` y `--strict`. Ver [`docs/BALANCE.md`](docs/BALANCE.md).
+- Comprueba automáticamente que todas las batallas terminan, que las métricas son finitas y no negativas, que la duración no excede el máximo, que en turnos no hay órdenes duplicadas por unidad ni más de un lanzamiento por unidad y turno, y avisa si una batalla no registra daño. Los mismos argumentos y semilla producen siempre el mismo informe.
+
+## Fidelidad al juego
+
+Toda la explicación de fórmulas, cobertura por hechizo y límites está en [`docs/FIDELITY.md`](docs/FIDELITY.md). Resumen:
+
+- **Fiel (1562 hechizos)**: escalado, resistencias, escudos, CC, buffs/debuffs, DoT/HoT, condiciones de cargas, combos multispell, eventos activos, habilidades especiales y cambiaformas ejecutados desde los datos del cliente.
+- **Adaptado (145)**: la parte principal funciona; canalizaciones/auras/cadenas poco frecuentes se aproximan.
+- **Limitado (0)**.
+- **No soportado (124)**: ayudantes internos o habilidades de objetos que no se permiten seleccionar (ningún objeto seleccionable tiene hechizos no soportados).
+- **Armas T7**: 137 (129 armas de combate + 8 bastones de cambiaformas). **Jefes**: 8. **Transformaciones**: 8. **Hechizos alcanzables**: 1831.
+
+Cada habilidad muestra un punto de color en la barra de habilidades y una insignia en el editor con su nivel de fidelidad.
+
+## Validación
+
+```bash
+npm run validate
+npm start &            # servidor de producción en :8877
+npm run e2e:local      # menú → lobby → batalla local
+npm run e2e:online     # dos pestañas reales creando sala, jugando y comparando estado
+npm run e2e:turns      # manual + tutorial por turnos + sala PvP por turnos
+npm run e2e:features   # biblioteca, comparador A/B, 1vBoss, iconos, grupos, feedback, replay
+npm run sim:check      # batería automática de batallas y balance (sin errores ni avisos en CI)
+```
+
+`e2e:features` comprueba guardar/cargar equipos y builds, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, que los iconos de hechizo se sirven desde `render.albiononline.com/v1/spell`, los grupos de control (`Ctrl+1`/`Mayús+1`), el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
+
+En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:check` en cada push/PR, y `.github/workflows/release.yml` empaqueta Windows/Linux/macOS y publica la GitHub Release con checksums al subir un tag `v*`. Guía completa: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+
+## Limitaciones conocidas
+
+- Sin monturas de batalla, recolección, islas ni capas de reputación. El contenido PvE son los 8 jefes curados (sin oleadas de esbirros ni fases ligadas a variables internas de la IA del cliente).
+- El modo online no tiene reconexión ni recuperación de estado; si un cliente se desconecta, la partida termina. Los jefes PvE y el comparador A/B son modos locales contra IA (no online).
+- Algunas habilidades con canalizaciones ligadas al movimiento, auras, invocaciones (`spawnmob`) o cadenas complejas siguen marcadas como «Adaptado» y pueden no reproducir toda su casuística.
+- El equilibrio no está ajustado: los datos son los del cliente a T7, pero la IA es una heurística y el escalado de jefes 1vBoss/5vBoss/10vBoss es una adaptación para que sean jugables (el 20vBoss usa el HP y daño reales de la ficha T8).
+- La resistencia a CC de los jefes reales es enorme (87 380 o 99 999): el CC apenas los afecta, igual que en el cliente.
+
+## Licencia y atribución
+
+- Datos del juego: comunidad [ao-data/ao-bin-dumps](https://github.com/ao-data/ao-bin-dumps), generados desde Albion Online. Albion Online es propiedad de Sandbox Interactive GmbH.
+- Fórmulas y referencias de mecánicas contrastadas con [All Things Albion](https://allthingsalbion.com/mechanics/), que documenta las fórmulas del cliente sobre los mismos volcados.
+- Iconos de objeto y de hechizo: servicios de render de Albion Online (`render.albiononline.com`); respaldo de hechizos e iconos de jefes: `icons.allthingsalbion.com` (retratos de jefes descargados y servidos localmente en `public/bosses/`); si no hay red se muestran iniciales.
+- Código fuente y documentación: uso educativo, sin licencia permisiva explícita mientras no se añada un `LICENSE`; si quieres abrirlo con una licencia (MIT, Apache-2.0, etc.) basta con añadir el archivo y referenciarlo aquí.
+- Paquetes portables: incluyen el runtime oficial de Node.js (licencia MIT y avisos incluidos en `node/LICENSE`) y la dependencia `ws` (MIT, incluida en el paquete), además de los avisos y atribuciones anteriores. No se redistribuyen los ficheros crudos de `ao-bin-dumps` (`data/raw/`), solo el dataset compilado T7.

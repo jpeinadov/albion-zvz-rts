@@ -1,0 +1,47 @@
+# Dependencias y cachés de herramientas
+node_modules/
+.cache/
+.vite/
+.eslintcache
+*.tsbuildinfo
+
+# Builds y artefactos de release (se regeneran con npm run build / release:*)
+dist/
+release/
+coverage/
+.vitest/
+
+# Datos crudos pesados (se descargan con npm run data:sync; el dataset compilado sí se versiona)
+data/raw/
+
+# Pruebas E2E, trazas y temporales
+test-results/
+playwright-report/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+
+# Variables de entorno locales
+.env
+.env.*
+!.env.example
+
+# Sistema operativo / editores
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.idea/
+.vscode/

@@ -1,0 +1,182 @@
+# Publicación, Git y releases
+
+Esta guía cubre el flujo completo para versionar el proyecto, publicarlo en GitHub y distribuir la primera release para **Windows**, **Linux** y **macOS**.
+
+## 1. Estado del repositorio
+
+El repositorio ya está inicializado en local con la rama `main`, el primer commit inicial y el tag `v0.1.0` (primera release):
+
+```bash
+git status
+git log --oneline --decorate
+git tag -n
+```
+
+Configuración aplicada:
+
+- `.gitignore` excluye `node_modules/`, `dist/`, `release/`, `data/raw/` (~140 MB de crudos descargables), cobertura, logs, variables de entorno, temporales y ficheros de sistema/editor.
+- `.gitattributes` normaliza finales de línea (`LF` para scripts Unix, `CRLF` para `.cmd`/`.bat`, binarios para imágenes/fuentes).
+- Se versionan: código (`src/`, `server/`), pruebas (`tests/`), scripts (`scripts/`), documentación (`docs/`, `README.md`, `CHANGELOG.md`), configuración (`package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `index.html`), dataset compilado (`data/generated/albion.json` y `build-report.json`), lock de datos (`data/lock.json`), retratos de jefes (`public/bosses/`) y workflows (`.github/workflows/`).
+
+## 2. Publicar en GitHub
+
+Requisitos: `git` y, opcionalmente, [GitHub CLI](https://cli.github.com/) (`gh auth login`).
+
+### Crear el repositorio y subir el código
+
+Con GitHub CLI (sustituye el nombre si quieres otro):
+
+```bash
+# Repositorio privado:
+gh repo create albion-zvz-rts --private --source=. --remote=origin --push
+
+# O público:
+gh repo create albion-zvz-rts --public --source=. --remote=origin --push
+
+# Subir también el tag de la primera release:
+git push origin v0.1.0
+```
+
+También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin README ni licencia) y después:
+
+```bash
+git remote add origin git@github.com:<usuario>/albion-zvz-rts.git
+git push -u origin main
+git push origin v0.1.0
+```
+
+> Si al crear el repositorio desde la web marcas «Add a README» o licencia, tendrás que integrar esos commits antes de hacer push (`git pull --rebase origin main`).
+
+### Qué ocurre al subir el tag
+
+El workflow [`release.yml`](../.github/workflows/release.yml) se dispara con cualquier tag `v*`:
+
+1. Ejecuta en matriz `ubuntu-latest`, `windows-latest` y `macos-latest` la validación completa (`npm ci`, `npm run validate` y `npm run sim:check`).
+2. Empaqueta cada target con `node scripts/package-release.mjs --target <target>`.
+3. La job `publish` descarga todos los paquetes, genera `SHA256SUMS.txt` y publica una **GitHub Release** con notas automáticas y todos los artefactos adjuntos.
+
+El token `GITHUB_TOKEN` que proporciona Actions es suficiente; el workflow declara `permissions: contents: write` solo en la job de publicación. No hace falta configurar ningún secreto.
+
+## 3. CI y releases en GitHub Actions
+
+| Workflow | Cuándo se ejecuta | Qué hace |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 96 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
+| `.github/workflows/release.yml` | Push de tags `v*` o lanzamiento manual (`workflow_dispatch`) | Matriz de empaquetado por sistema/arquitectura + publicación de GitHub Release con checksums |
+
+Targets de la matriz de release:
+
+| Target | Runner | Paquete generado |
+| --- | --- | --- |
+| `linux-x64` | `ubuntu-latest` | `albion-zvz-rts-<versión>-linux-x64.tar.gz` |
+| `windows-x64` | `windows-latest` | `albion-zvz-rts-<versión>-windows-x64.zip` |
+| `macos-arm64` | `macos-latest` | `albion-zvz-rts-<versión>-macos-arm64.zip` |
+| `macos-x64` | `macos-latest` | `albion-zvz-rts-<versión>-macos-x64.zip` |
+
+`macos-x64` se empaqueta descargando el runtime oficial `darwin-x64` aunque el runner sea Apple Silicon; el script escribe el binario de Node correspondiente al target. El script también admite `windows-arm64` y `linux-arm64` si se añaden a la matriz.
+
+### Lanzar una nueva versión
+
+1. Actualiza la versión en `package.json` (versionado semántico) y documenta los cambios en `CHANGELOG.md`.
+2. Ejecuta en local `npm run validate && npm run sim:check`.
+3. Confirma y etiqueta:
+
+   ```bash
+   git add package.json CHANGELOG.md
+   git commit -m "chore(release): v0.2.0"
+   git tag -a v0.2.0 -m "Albion ZvZ RTS v0.2.0"
+   git push origin main --follow-tags
+   ```
+
+4. Comprueba la pestaña **Actions** y, cuando termine, la release en **Releases** del repositorio.
+
+## 4. Empaquetado local
+
+El empaquetado usa [`scripts/package-release.mjs`](../scripts/package-release.mjs). Descarga (y cachea en el directorio temporal del sistema) el runtime oficial de Node.js de `nodejs.org` para el target, copia el servidor, la interfaz compilada, el dataset, `node_modules/ws`, la documentación y crea un lanzador nativo.
+
+```bash
+# Target del sistema anfitrión (macOS arm64 en este equipo):
+npm run release:local
+
+# Todos los targets publicados (linux-x64, windows-x64, macos-arm64, macos-x64):
+npm run release:all
+
+# Un target concreto o tras haber compilado ya:
+npm run build
+node scripts/package-release.mjs --target windows-x64
+node scripts/package-release.mjs --target linux-x64
+node scripts/package-release.mjs --target macos-arm64
+node scripts/package-release.mjs --target macos-x64
+# Targets adicionales soportados bajo demanda:
+node scripts/package-release.mjs --target windows-arm64
+node scripts/package-release.mjs --target linux-arm64
+```
+
+Variables opcionales:
+
+| Variable | Por defecto | Uso |
+| --- | --- | --- |
+| `RELEASE_VERSION` | `version` de `package.json` | Nombre de los artefactos (`albion-zvz-rts-<versión>-<os>-<arch>`) |
+| `NODE_RUNTIME_VERSION` | `22.14.0` | Versión de Node.js a incrustar (LTS) |
+
+Los artefactos quedan en `release/` (ignorado por git). El script imprime el tamaño de cada archivo y se puede pasar `--keep-stage` para conservar la carpeta desempaquetada y probarla.
+
+### Contenido de cada paquete
+
+```
+albion-zvz-rts-<versión>-<os>-<arch>/
+  Iniciar.cmd              (Windows)
+  Iniciar.command          (macOS, ejecutable)
+  iniciar.sh               (Linux, ejecutable)
+  LEEME.txt                instrucciones de inicio, puerto y aviso legal
+  manifest.json            versión, target, runtime Node y commit
+  README.md, CHANGELOG.md, docs/
+  dist/                    interfaz web compilada (incluye bosses/)
+  server/index.mjs         servidor estático + relay WebSocket
+  node_modules/ws/         única dependencia de ejecución del relay
+  data/generated/albion.json, build-report.json, data/lock.json
+  node/node (o node.exe)   runtime oficial de Node.js v22.14.0
+  node/LICENSE             licencia del runtime
+```
+
+El usuario final **no necesita instalar Node.js ni ejecutar `npm install`**: descomprime, ejecuta el lanzador y se abre `http://127.0.0.1:8877` (el servidor también intenta abrir el navegador automáticamente con `--open`).
+
+- **Windows**: doble clic en `Iniciar.cmd`. Si SmartScreen avisa por ser un ejecutable/archivo descargado sin firma, pulsa «Más información → Ejecutar de todas formas».
+- **macOS**: doble clic en `Iniciar.command`. Si Gatekeeper lo bloquea por estar descargado de Internet, clic derecho → «Abrir», o en Terminal `xattr -dr com.apple.quarantine <carpeta>` / `chmod +x Iniciar.command`.
+- **Linux**: `chmod +x iniciar.sh && ./iniciar.sh` (necesita `xdg-open` para abrir el navegador; si no está, abre la URL manualmente).
+- **Puerto**: por defecto `8877`; se puede cambiar con la variable de entorno `PORT` (`set PORT=9000` en Windows, `PORT=9000 ./iniciar.sh` en Unix).
+- **Comprobación local del paquete macOS**: descomprimir el zip, ejecutar `node/node server/index.mjs --serve` dentro de la carpeta y abrir `http://127.0.0.1:8877`; debe cargar la portada, los retratos de `/bosses/` y funcionar el PvP online entre dos pestañas.
+
+### Sumas de verificación
+
+El workflow de release genera `SHA256SUMS.txt` junto a los paquetes. Para verificarlo tras descargar una release:
+
+```bash
+sha256sum -c SHA256SUMS.txt          # Linux
+shasum -a 256 -c SHA256SUMS.txt      # macOS
+certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archivo> -Algorithm SHA256)
+```
+
+## 5. Publicación online: GitHub Releases, Pages y servidor web
+
+- **GitHub Releases (recomendado)**: los paquetes portables de Windows/Linux/macOS quedan disponibles para descarga directa en la página de Releases del repositorio. Es la forma más sencilla de distribuir la primera versión sin depender de que el usuario tenga Node instalado.
+- **GitHub Pages**: solo serviría la interfaz estática (`dist/`). El modo vs IA, tutorial, editor, biblioteca, comparador, replays y pruebas de balance funcionarían en el navegador, pero el **PvP online necesita el relay WebSocket** (`server/index.mjs`) y además habría que adaptar rutas absolutas como `/bosses/` a la subruta de Pages. Si se quiere una demo pública estática, habría que preparar un build específico con `base: './'` y rutas relativas; no es el caso por defecto.
+- **Servidor web propio para PvP online**: el mismo `npm start` sirve la interfaz y el relay en un único puerto (`PORT` configurable, por defecto 8877). Se puede desplegar en cualquier proveedor que ejecute Node y WebSockets (Render, Railway, Fly.io, VPS, etc.) con:
+  - Build: `npm ci && npm run build`
+  - Start: `npm start`
+  - Variable opcional: `PORT` (muchos proveedores la asignan automáticamente).
+- **Limitación importante de GitHub**: GitHub *no* ejecuta servidores WebSocket persistentes en Pages ni en Releases; las Releases solo alojan los archivos descargables. Para jugar online desde el navegador a través de Internet hace falta desplegar el servidor Node en un hosting aparte o que los jugadores usen el paquete local (el anfitrión ejecuta su servidor y comparte la URL/IP si está en la misma red).
+
+## 6. Comprobaciones antes de publicar
+
+```bash
+npm ci
+npm run validate        # data:check + typecheck + 96 tests + build
+npm run sim:check       # 21 batallas, 0 errores, 0 avisos
+npm run release:local   # empaqueta el target anfitrión en release/
+# Opcionales, requieren Chrome real y servidor de producción en :8877:
+npm start &
+npm run e2e:local && npm run e2e:online && npm run e2e:turns && npm run e2e:features
+```
+
+En macOS se puede ajustar el navegador con `CHROME_PATH`; en Linux/CI usar `CHROME_PATH=/usr/bin/google-chrome` (o el binario de Chromium disponible). Las pruebas E2E no se ejecutan en los workflows por defecto para evitar depender de Chrome y de la API externa de iconos; se ejecutan en local antes de etiquetar una release.

@@ -1,0 +1,196 @@
+import { useState } from 'react';
+import {
+  BookOpen, Crosshair, Database, Film, FlaskConical, GraduationCap, Hourglass, Info, MousePointer2, Play, ShieldCheck, Swords, Trophy, X, Zap,
+} from 'lucide-react';
+import { dataset } from '../data';
+import { SupportBadge } from './icons';
+import type { GameRhythm } from '../engine/types';
+import type { SavedReplay } from '../engine/storage';
+import { ReplayModal } from './ReplayModal';
+
+export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onPlayReplay, onOpenBalance }: { onPlayAi: () => void; onPlayOnline: () => void; onOpenManual: () => void; onTutorial: (rhythm: GameRhythm) => void; onPlayReplay: (replay: SavedReplay) => void; onOpenBalance?: () => void }) {
+  const [showInfo, setShowInfo] = useState(false);
+  const [showTutorial, setShowTutorial] = useState(false);
+  const [showReplays, setShowReplays] = useState(false);
+  const src = dataset.meta.source;
+  return (
+    <div className="menu-screen">
+      <div className="menu-bg" />
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark"><Swords size={20} strokeWidth={2.2} /></span>
+          <div>
+            <strong>Albion ZvZ RTS</strong>
+            <span>Simulador táctico de batallas ZvZ</span>
+          </div>
+        </div>
+        <div className="topbar-actions">
+          <button type="button" className="btn ghost small" onClick={() => setShowReplays(true)}><Film size={15} /> Replays</button>
+          {onOpenBalance && <button type="button" className="btn ghost small" onClick={onOpenBalance}><FlaskConical size={15} /> Pruebas automáticas</button>}
+          <button type="button" className="btn ghost small" onClick={onOpenManual}><BookOpen size={15} /> Manual de instrucciones</button>
+          <button type="button" className="btn ghost small" onClick={() => setShowInfo(true)}><Info size={15} /> Datos y fidelidad</button>
+        </div>
+      </header>
+      <main className="hero">
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <div className="hero-kicker"><span className="kicker-line" />Temporada actual · Datos oficiales del cliente</div>
+            <h1>Prueba tu composición<br /><em>antes</em> de entrar al campo de batalla.</h1>
+            <p className="hero-lead">
+              Simulador RTS de combates ZvZ de Albion Online para 5v5, 10v10 y 20v20, y encuentros contra 8 jefes reales en 1vBoss, 5vBoss, 10vBoss y 20vBoss. Equipa a cada miembro con objetos y habilidades T7 reales, ajusta su build y dirige la batalla en tiempo real o por turnos contra la IA o contra otro jugador.
+            </p>
+            <div className="hero-actions">
+              <button type="button" className="btn primary big" onClick={onPlayAi}>
+                <span className="btn-icon"><Play size={18} /></span>
+                <span><strong>Preparar batalla contra la IA</strong><small>Elige composición, mapa y ritmo de combate</small></span>
+              </button>
+              <button type="button" className="btn big" onClick={onPlayOnline}>
+                <span className="btn-icon"><Swords size={18} /></span>
+                <span><strong>Duelo PvP online</strong><small>Crea una sala o únete con un código</small></span>
+              </button>
+              <button type="button" className="btn big tutorial-cta" onClick={() => setShowTutorial(true)}>
+                <span className="btn-icon"><GraduationCap size={19} /></span>
+                <span><strong>Batalla de ejemplo</strong><small>Tutorial guiado contra una IA fácil, en tiempo real o por turnos</small></span>
+              </button>
+            </div>
+          </div>
+          <div className="hero-emblem" aria-hidden="true">
+            <div className="emblem-ring ring-outer" />
+            <div className="emblem-ring ring-inner" />
+            <div className="emblem-core"><Swords size={58} strokeWidth={1.5} /></div>
+            <div className="emblem-tag tag-a"><span className="team-dot blue" /> Azul · 5</div>
+            <div className="emblem-tag tag-b"><span className="team-dot red" /> Rojo · 5</div>
+            <div className="emblem-caption">T7 · 0.0 <span>·</span> {dataset.counts.weapons} armas <span>·</span> {dataset.counts.spells} hechizos</div>
+          </div>
+        </div>
+        <div className="feature-grid">
+          <div className="feature-card">
+            <div className="feature-icon"><Database size={19} /></div>
+            <h3>Datos reales de ao-bin-dumps</h3>
+            <p>Objetos, hechizos, jefes, transformaciones y reglas de combate compilados desde los volcados del cliente. Builds bloqueadas a T7 para comparar composiciones en igualdad de condiciones, además de 8 jefes reales para encuentros PvE.</p>
+            <div className="feature-tags"><span>T7 · 0.0</span><span>{dataset.counts.weapons} armas</span><span>{dataset.counts.bosses} jefes</span><span>{dataset.counts.spells} hechizos</span></div>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon"><ShieldCheck size={19} /></div>
+            <h3>Reglas de Albion en el motor</h3>
+            <p>Escalado por poder de habilidad e IP, armadura y resistencia mágica, resiliencia por foco, escalado de AoE, resistencia y repetición decreciente de CC, y tiempos de lanzamiento.</p>
+            <div className="feature-tags"><span>5v5</span><span>10v10</span><span>20v20</span></div>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon"><Crosshair size={19} /></div>
+            <h3>Control RTS y PvP determinista</h3>
+            <p>Selección múltiple, grupos de control, feedback visual de órdenes, habilidades Q/W/E/R/D/F, combos, pociones y canalizaciones. Dos ritmos: tiempo real y por turnos. Biblioteca de equipos/builds, comparador A/B, replays y modo online determinista.</p>
+            <div className="feature-tags"><span>Ratón + teclado</span><span>Salas por código</span><span>Tiempo real / Turnos</span></div>
+          </div>
+        </div>
+      </main>
+      <footer className="menu-footer">
+        <span>Fuente: {src.repository.replace('https://github.com/', 'github.com/')} @ {src.commit.slice(0, 10)} · {src.commitDate?.slice(0, 10) ?? 's/f'} · {src.commitMessage}</span>
+        <span>Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.</span>
+      </footer>
+      {showInfo && <DataInfoModal onClose={() => setShowInfo(false)} />}
+      {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} />}
+      {showReplays && <ReplayModal onPlay={onPlayReplay} onClose={() => setShowReplays(false)} />}
+    </div>
+  );
+}
+
+function TutorialChoiceModal({ onClose, onChoose }: { onClose: () => void; onChoose: (rhythm: GameRhythm) => void }) {
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal tutorial-choice-modal">
+        <header className="modal-header">
+          <div>
+            <h2><GraduationCap size={22} /> Batalla de ejemplo</h2>
+            <p>5 vs 5 · Paso de las Tierras Altas · equipo Azul (tú) contra IA fácil. Una guía interactiva te acompaña paso a paso: seleccionar, mover, atacar, usar Q, usar E, beber una poción y ganar.</p>
+          </div>
+          <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        </header>
+        <div className="tutorial-choice-body">
+          <p className="muted">Elige cómo quieres jugar la batalla de ejemplo. Podrás cambiar de ritmo en cualquier otro modo desde la sala de preparación o al crear una sala online.</p>
+          <div className="tutorial-choice-grid">
+            <button type="button" className="tutorial-choice" onClick={() => onChoose('realtime')}>
+              <span className="choice-icon"><Zap size={24} /></span>
+              <strong>Tiempo real</strong>
+              <small>La batalla avanza continua. Ideal para practicar clics, reflejos y combos Q/W/E. Incluye pausa y velocidad 2×.</small>
+            </button>
+            <button type="button" className="tutorial-choice" onClick={() => onChoose('turns')}>
+              <span className="choice-icon"><Hourglass size={24} /></span>
+              <strong>Por turnos</strong>
+              <small>Piensa tus órdenes con calma y pulsa Finalizar turno: ambos equipos ejecutan 2,0 s de combate. Ideal para aprender sin prisa.</small>
+            </button>
+          </div>
+        </div>
+        <footer className="modal-footer">
+          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function DataInfoModal({ onClose }: { onClose: () => void }) {
+  const { meta, counts, support, rules } = dataset;
+  const levels: Array<['full' | 'adapted' | 'limited' | 'unsupported', string, string]> = [
+    ['full', 'Fiel', 'El intérprete ejecuta la mecánica principal con los datos del cliente.'],
+    ['adapted', 'Adaptado', 'La mecánica principal funciona; alguna parte compleja (combos, eventos activos, condiciones) se aproxima.'],
+    ['limited', 'Limitado', 'Solo parte de la habilidad está implementada.'],
+    ['unsupported', 'No soportado', 'No se permite seleccionar la habilidad.'],
+  ];
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal info-modal">
+        <header className="modal-header">
+          <div>
+            <h2>Datos, fidelidad y límites</h2>
+            <p>Qué sale del cliente y qué es una aproximación consciente del simulador.</p>
+          </div>
+          <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        </header>
+        <div className="info-body">
+          <section>
+            <h3>Fuente de datos</h3>
+            <p>Repositorio <code>{meta.source.repository}</code>, commit <code>{meta.source.commit}</code> del {meta.source.commitDate?.slice(0, 10) ?? 's/f'}.</p>
+            <p className="muted">Se descargan <code>items.json</code>, <code>spells.json</code>, <code>localization.json</code> y <code>gamedata.json</code>; el compilador resuelve las referencias de <code>craftingspelllist</code> y genera el dataset local. Ejecuta <code>npm run data:update</code> para actualizar.</p>
+            <div className="data-counts">
+              {Object.entries(counts).map(([k, v]) => <span key={k}><strong>{v}</strong> {k}</span>)}
+            </div>
+          </section>
+          <section>
+            <h3>Cobertura del intérprete</h3>
+            <p>El dataset contiene {counts.spells} hechizos alcanzables. Recuento de evaluación estática:</p>
+            <div className="coverage-list">
+              {levels.map(([k, label, desc]) => <div key={k}><SupportBadge level={k} /> <span>{support.spells[k]} hechizos · {desc}</span></div>)}
+            </div>
+            <p className="muted">Los combos multispell, los eventos activos, las habilidades especiales (Resurrección, Triple patada, Furia del Cielo, Enlace de almas) y las 8 formas de cambiaformas se ejecutan en el intérprete. Lo que queda como «Adaptado» son aproximaciones de canalizaciones/auras/cadenas poco frecuentes; ninguna habilidad seleccionable es «No soportada».</p>
+          </section>
+          <section>
+            <h3>Reglas extraídas y fórmulas</h3>
+            <ul className="info-list">
+              <li>Daño de habilidad = base × poder de habilidad / 100 × crecimiento^(IP/100); crecimiento 1,0825 (armas a 1 mano) o 1,0918 (resto).</li>
+              <li>Armadura / resistencia mágica: daño recibido × 100 / (100 + resistencia).</li>
+              <li>CC: base × poder de habilidad / 100 × crecimiento CC^(IP/100) × 0,7; resistencia a CC y repetición decreciente por tipo.</li>
+              <li>Resiliencia por foco: tabla de atacantes de <code>gamedata.json</code> ({rules.focusFire.lookbackSeconds}s de ventana, {rules.focusFire.effectDurationSeconds}s de efecto) con penetración de armadura de tela (15%).</li>
+              <li>Escalado de AoE: +8% por objetivo adicional hasta +56% (7 objetivos extra).</li>
+              <li>La tabla de límites de buffs activos se importa de <code>ActiveBuffScaling</code>; algunas mecánicas de «una sola copia» se aproximan.</li>
+              <li>Combos: se abre la ventana del nodo <code>multispell</code> y se encadena el siguiente hechizo; los auto-lanzamientos se activan al agotarse la ventana y los seguimientos repetibles tienen un intervalo mínimo de 0,5 s.</li>
+              <li>Cambiaformas: las estadísticas de forma son las de <code>transformations.json</code> (valores <code>*scaled</code>) y la salud/energía conservan su proporción al transformar y revertir.</li>
+              <li>Jefes PvE: sus habilidades proceden de la IA de <code>mobs.json</code>; el HP y el daño se escalan por tamaño de equipo (1/5/10/20) y la IA del jefe elige objetivos y habilidades por rango y enfriamiento.</li>
+            </ul>
+          </section>
+          <section>
+            <h3>Límites conocidos</h3>
+            <ul className="info-list">
+              <li>Sin monturas, monturas de batalla, objetos de recolección, capas de facción irrelevantes, pociones de reinicio de mobs ni comida de recolección.</li>
+              <li>Los jefes PvE son encuentros adaptados: no se simulan las fases de transición ligadas a variables internas de su IA ni las invocaciones de esbirros.</li>
+              <li>Los multiplicadores de curación y «healing sickness» siguen la regla de dos sanadores en 10 s, pero no el resto de penalizaciones de zonas.</li>
+              <li>La resiliencia por foco cuenta atacantes distintos en los últimos 10 s; el tipo de atacante se aproxima por el tipo de arma (melee/ranged).</li>
+              <li>Las habilidades con invocaciones, cadenas complejas o teletransportes condicionales pueden figurar como «Adaptado»; las no soportadas no se pueden equipar.</li>
+              <li>Usa este simulador para comparar composiciones y mecánicas; no sustituye la práctica en el cliente real.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

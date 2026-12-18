@@ -1,0 +1,386 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { BookOpen, CircleHelp, Compass, Crown, Film, Globe, GraduationCap, Hammer, Hourglass, MousePointer2, Scale, Sparkles, Swords, X } from 'lucide-react';
+
+type TabId = 'inicio' | 'controles' | 'builds' | 'turnos' | 'online' | 'pve' | 'avanzado' | 'tutorial' | 'ayuda';
+
+const TABS: Array<{ id: TabId; title: string; icon: ReactNode }> = [
+  { id: 'inicio', title: 'Primeros pasos', icon: <Compass size={17} /> },
+  { id: 'controles', title: 'Controles', icon: <MousePointer2 size={17} /> },
+  { id: 'builds', title: 'Equipos y builds', icon: <Hammer size={17} /> },
+  { id: 'turnos', title: 'Por turnos', icon: <Hourglass size={17} /> },
+  { id: 'online', title: 'PvP online', icon: <Globe size={17} /> },
+  { id: 'pve', title: 'Jefes PvE', icon: <Crown size={17} /> },
+  { id: 'avanzado', title: 'Combos y formas', icon: <Sparkles size={17} /> },
+  { id: 'tutorial', title: 'Batalla de ejemplo', icon: <GraduationCap size={17} /> },
+  { id: 'ayuda', title: 'Ayuda rápida', icon: <CircleHelp size={17} /> },
+];
+
+export function Key({ children }: { children: React.ReactNode }) {
+  return <kbd className="kbd">{children}</kbd>;
+}
+
+export function ManualModal({ onClose, initialTab = 'inicio' }: { onClose: () => void; initialTab?: TabId }) {
+  const [tab, setTab] = useState<TabId>(initialTab);
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Manual de instrucciones">
+      <div className="modal manual-modal">
+        <header className="modal-header">
+          <div>
+            <h2><BookOpen size={22} /> Manual de instrucciones</h2>
+            <p>Todo lo necesario para preparar una composición, dirigir una batalla en tiempo real o por turnos, enfrentarte a los jefes de Albion o jugar contra otro jugador.</p>
+          </div>
+          <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        </header>
+        <div className="manual-body">
+          <nav className="manual-nav" aria-label="Secciones del manual">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" className={'manual-tab' + (tab === t.id ? ' active' : '')} onClick={() => setTab(t.id)}>
+                {t.icon}{t.title}
+              </button>
+            ))}
+          </nav>
+          <section className="manual-content">
+            {tab === 'inicio' && <Inicio />}
+            {tab === 'controles' && <Controles />}
+            {tab === 'builds' && <Builds />}
+            {tab === 'turnos' && <Turnos />}
+            {tab === 'online' && <Online />}
+            {tab === 'pve' && <Pve />}
+            {tab === 'avanzado' && <Avanzado />}
+            {tab === 'tutorial' && <Tutorial />}
+            {tab === 'ayuda' && <Ayuda />}
+          </section>
+        </div>
+        <footer className="modal-footer">
+          <span className="muted small">También disponible en <code>docs/MANUAL.md</code> dentro del proyecto.</span>
+          <button type="button" className="btn primary" onClick={onClose}>Cerrar manual</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function Inicio() {
+  return (
+    <article>
+      <h3>¿Qué es Albion ZvZ RTS?</h3>
+      <p>Es un simulador táctico de batallas ZvZ de Albion Online. Cada unidad es un jugador con una build T7 real (arma, offhand, casco, pecho, botas, capa, poción y comida) y las habilidades se ejecutan con los datos y reglas del cliente.</p>
+      <p>El objetivo es <strong>probar composiciones</strong>: puedes editar los dos equipos, comparar sustituciones (por ejemplo, un sanador sagrado frente a uno de naturaleza) y ver cómo se comporta la pelea antes de llevarla al juego.</p>
+      <h3>Antes de empezar</h3>
+      <ol className="manual-ol">
+        <li><strong>Elige cómo quieres aprender:</strong> pulsa «Batalla de ejemplo» en la portada para jugar un tutorial guiado contra una IA fácil, o «Preparar batalla contra la IA» para configurar tu propio duelo.</li>
+        <li><strong>Lee el manual:</strong> puedes volver a abrirlo desde la portada, desde la pausa de una batalla o desde el pie de la guía del tutorial.</li>
+        <li><strong>Prepara el equipo:</strong> en la sala de preparación elige formato PvP (5v5, 10v10, 20v20) o un encuentro PvE (1vBoss, 5vBoss, 10vBoss, 20vBoss), escenario, ritmo (tiempo real o por turnos) y edita las builds con «Editar build». Puedes guardar y recuperar equipos y builds en la biblioteca local.</li>
+        <li><strong>Inicia la batalla.</strong> En modo local juegas con el equipo Azul; la IA controla el Rojo (o al jefe y sus habilidades). Para jugar contra otra persona usa «Duelo PvP online».</li>
+      </ol>
+      <div className="manual-callout">
+        <strong>Atajo para aprender:</strong> usa la guía interactiva de la batalla de ejemplo. Cada paso (seleccionar, moverse, atacar, usar Q, usar E, beber poción y ganar) se marca automáticamente cuando lo haces.
+      </div>
+      <h3>Novedades de esta versión</h3>
+      <ul className="manual-ul">
+        <li><strong>8 jefes reales de Albion</strong> (T8, dangerstate elite) en 1vBoss, 5vBoss, 10vBoss y 20vBoss, con sus habilidades extraídas de <code>mobs.json</code>.</li>
+        <li><strong>Combos (multispell) y eventos activos</strong>: habilidades de dos o más pulsaciones, auto-lanzamiento y escuchas de ataque/daño/retirada de hechizo.</li>
+        <li><strong>Habilidades especiales</strong>: Resurrección, Triple patada, Furia del Cielo y Enlace de almas.</li>
+        <li><strong>Cambiaformas</strong>: los 8 bastones T7 se transforman en su forma (pantera, ent, oso, hombre lobo, etc.) con estadísticas y habilidades propias.</li>
+        <li><strong>Calidad de vida</strong>: biblioteca de equipos/builds, comparador A/B, replays y exportación, grupos de control y confirmación visual de órdenes.</li>
+        <li><strong>Iconos</strong>: objetos desde la API oficial de render de Albion y habilidades desde la API oficial de hechizos con respaldo en All Things Albion e icono del objeto.</li>
+      </ul>
+      <h3>Requisitos</h3>
+      <p>Navegador moderno de escritorio con teclado y ratón. Para el modo online hacen falta dos navegadores o pestañas y el servidor de salas arrancado (<code>npm run dev:full</code> o <code>npm start</code>).</p>
+    </article>
+  );
+}
+
+function Controles() {
+  const rows: Array<[ReactNode, string]> = [
+    ['Clic izquierdo en unidad propia', 'Seleccionar esa unidad. Mayús + clic añade o quita de la selección.'],
+    ['Arrastrar con clic izquierdo', 'Caja de selección: selecciona todas tus unidades vivas dentro del rectángulo.'],
+    ['Clic izquierdo en vacío', 'Deselecciona todo (salvo que estés apuntando una habilidad).'],
+    ['Clic derecho en el suelo', 'Mover a las unidades seleccionadas al punto indicado.'],
+    ['Clic derecho sobre enemigo', 'Atacar a ese enemigo con las unidades seleccionadas.'],
+    ['Clic derecho / Esc durante apuntado', 'Cancela la habilidad o el ataque-movimiento que estés preparando.'],
+    [<><Key>A</Key> y clic izquierdo</>, 'Ataque-movimiento: avanzar hacia el punto atacando lo que se cruce.'],
+    [<Key>S</Key>, 'Parar: detiene movimiento, ataque y lanzamiento de las unidades seleccionadas.'],
+    [<Key>H</Key>, 'Mantener posición: se queda en el sitio y ataca a lo que entre en rango.'],
+    [<><Key>Q</Key> <Key>W</Key> <Key>E</Key></>, 'Habilidades del arma. Al pulsar una, si necesita objetivo entra en modo apuntado: clic izquierdo en el objetivo o en el suelo para lanzarla.'],
+    [<><Key>R</Key> <Key>D</Key> <Key>F</Key></>, 'Habilidades activas del pecho (R), casco (D) y botas (F).'],
+    [<Key>1</Key>, 'Poción. Se consume al usarla (queda) y entra en enfriamiento.'],
+    [<Key>Espacio</Key>, 'Pausa / reanudar en tiempo real local.'],
+    [<Key>Enter</Key>, 'En modo por turnos: finalizar la planificación y resolver el turno (o esperar al rival en online).'],
+    [<>Ctrl/⌘ + <Key>1</Key>…<Key>6</Key></>, 'Guardar las unidades seleccionadas en el grupo de control 1–6 (se muestran como chips en el resumen de selección).'],
+    [<>Mayús/Alt + <Key>1</Key>…<Key>6</Key></>, 'Seleccionar las unidades vivas del grupo guardado 1–6.'],
+    ['Rueda del ratón sobre el campo', 'Acercar o alejar la cámara (0,65×–1,7×).'],
+    ['Alt + arrastrar o botón central', 'Girar la cámara en la vista isométrica (arrastre horizontal continuo).'],
+    ['Cenital / Isométrico (barra superior)', 'Cambiar entre la vista cenital 2D y la vista isométrica 2.5D con volumen vertical. En isométrico, los botones de girar (45°), el ángulo actual y restablecer aparecen junto al selector.'],
+    ['Habilidad con COMBO', 'Si una habilidad abre una ventana de combinación (p. ej. Disparo rápido), el botón se ilumina con la etiqueta COMBO y muestra el siguiente hechizo: vuelve a pulsar la misma tecla antes de que caduque la ventana para encadenarlo. Algunas habilidades (p. ej. Tiro de halcón, Furia del Cielo) se autoactivan o se repiten durante la ventana.'],
+    ['Objetivo de Resurrección', 'Selecciona la habilidad Resurrección (W del bastón sagrado) y haz clic izquierdo sobre un aliado derribado: los cadáveres con un aro dorado pueden resucitarse durante 10 s.'],
+    ['Enlace de almas', 'Pulsa E sobre un primer objetivo (aliado o enemigo) y vuelve a pulsar E dentro de la ventana para elegir el segundo: ambos quedan conectados por un haz azul durante 5 s.'],
+    ['Panel derecho «Tu equipo»', 'Clic en una tarjeta para seleccionar esa unidad; también sirve para elegir el objetivo primario del panel de habilidades.'],
+  ];
+  return (
+    <article>
+      <h3>Controles de batalla</h3>
+      <p>Las órdenes se aplican a todas las unidades seleccionadas. Las que no tengan la habilidad, estén en enfriamiento, sin energía o no puedan actuar simplemente la ignoran. Pasar el ratón por una habilidad de la barra inferior muestra su tooltip con enfriamiento, energía, alcance, lanzamiento y vista previa.</p>
+      <div className="manual-table-wrap">
+        <table className="manual-table">
+          <tbody>
+            {rows.map(([a, b], i) => <tr key={i}><th>{a}</th><td>{b}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+      <h3>Leer la pantalla de batalla</h3>
+      <ul className="manual-ul">
+        <li><strong>Barra superior:</strong> unidades vivas, salud total de cada equipo, tiempo de combate, pausa/velocidad en tiempo real local, botón de finalizar turno en modo por turnos y estado de la fase.</li>
+        <li><strong>Campo de batalla:</strong> fichas circulares con el retrato de tu arma; anillo azul = tu equipo, rojo = rival. Al pasar el ratón sobre una unidad verás su tarjeta con salud, energía, resistencias, velocidad y estados. La barra superior de cada unidad es salud; la azul fina es energía (al pasar el ratón o seleccionar). Un arco dorado es barra de lanzamiento/canalización. Los puntos indican estados: amarillo = aturdimiento/y azul = escudo u otros.</li>
+        <li><strong>Cámara 2.5D:</strong> el selector Cenital / Isométrico de la barra superior cambia entre la vista 2D clásica y una vista inclinada con volumen vertical y orden por profundidad. En isométrico puedes girar la cámara 45° con los botones (o Alt+arrastrar / botón central) y acercar con la rueda del ratón o los botones de zoom. Las áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el terreno; las unidades se siguen seleccionando por su ficha en pantalla.</li>
+        <li><strong>Panel «Tu equipo» / «Equipo rival»:</strong> lista de unidades con salud y daño acumulado. Las tarjetas atenuadas están eliminadas.</li>
+        <li><strong>Panel inferior izquierdo:</strong> ficha de la unidad activa (salud, energía, armadura, resistencia mágica, resistencia a CC, velocidad y estados activos).</li>
+        <li><strong>Barra de habilidades:</strong> Q W E del arma, R pecho, D casco, F botas, 1 poción. El número grande es el enfriamiento restante; el coste en energía aparece arriba a la derecha. Un punto de color indica el nivel de fidelidad de la habilidad. Cuando una habilidad tiene una combinación activa aparece la etiqueta dorada <strong>COMBO</strong> y su icono cambia al del siguiente hechizo. Una pequeña etiqueta superior indica el tipo de objetivo: <strong>SUELO</strong> (se apunta al terreno y afecta en área), <strong>ENEM.</strong> (objetivo enemigo), <strong>ALIADO</strong>, <strong>PROPIA</strong>, <strong>CUALQ.</strong> (cualquier unidad) o <strong>DERRIB.</strong> (aliado derribado).</li>
+        <li><strong>Habilidades de SUELO vs de OBJETIVO:</strong> las de suelo (SUELO) se lanzan con clic izquierdo sobre un punto del terreno: la vista previa muestra un círculo de área en ese punto o un cono/línea desde tu unidad hacia el cursor, y afectan a todos los enemigos dentro de esa zona. Las de objetivo (ENEM./ALIADO/CUALQ./DERRIB.) requieren hacer clic sobre una unidad válida: la vista previa marca con un aro y esquinas a la unidad objetivo (gris si está fuera de rango) y, si el hechizo tiene área alrededor del objetivo, dibuja también ese radio; si haces clic en el suelo no se lanza. El tooltip muestra el tipo exacto (p. ej. «Suelo · área 3 m» u «Objetivo enemigo»).</li>
+        <li><strong>Casteo vs canalización:</strong> una habilidad con <strong>tiempo de casteo</strong> muestra una barra amarilla sobre la unidad y se ejecuta al terminar; una <strong>canalización</strong> muestra una barra azul con marcas por cada pulso y aplica sus efectos repetidamente mientras dura. El tooltip indica «Casteo X s», «Canalización · N pulsos cada X s» o ambos. Mientras una unidad castea o canaliza no puede lanzar otra habilidad (botones bloqueados).</li>
+        <li><strong>Movimiento e interrupción:</strong> si ordenas mover (o atacar/atacar-mover) a una unidad que está casteando o canalizando, o si es desplazada por un empuje/tirón/arrastre, la habilidad se interrumpe igual en ambos casos y no termina su efecto; un aturdimiento o silencio también la interrumpe. El aviso flotante y el registro indican el motivo.</li>
+        <li><strong>Feedback de órdenes:</strong> al confirmar una orden aparece un aviso breve sobre el campo (p. ej. «➜ Mover · 3 unidades») y un aro de confirmación en el destino u objetivo; las líneas discontinuas muestran el destino de las unidades seleccionadas.</li>
+        <li><strong>Registro de combate:</strong> bajas y mensajes importantes; pulsa «Mostrar».</li>
+        <li><strong>Zonas de aviso (telegráfico):</strong> las habilidades de área de los enemigos marcan su zona de efecto/daño antes de resolverla: un círculo, cono o línea roja con el nombre de la habilidad, un relleno que avanza hacia el impacto y un aro interior que se encoge. El daño/efecto solo se aplica al impactar y únicamente a las unidades que sigan dentro de la zona, así que tienes tiempo de reaccionar moviendo a tus unidades fuera (o detrás del jefe, en conos y líneas). El tiempo mínimo de aviso es 1,0 s (y nunca menor que el `hitdelay` del hechizo); en PvE se marcan las habilidades del equipo enemigo y en PvP las de ambos jugadores.</li>
+      </ul>
+      <div className="manual-callout">
+        <strong>Una acción por turno:</strong> en el modo por turnos cada unidad solo puede tener una orden por turno (mover, atacar, atacar-mover o una habilidad) y solo puede lanzar una habilidad durante la ventana de resolución; además, ninguna unidad puede lanzar dos habilidades en el mismo tick en ningún ritmo.
+      </div>
+      <div className="manual-callout">
+        <strong>Tiempos de habilidad:</strong> el enfriamiento es el <code>@recastdelay</code> del cliente (0 = sin enfriamiento, p. ej. Flecha ígnea), empieza al activar la habilidad y se reduce con CDR = base × (1 − CDR). La duración de canalización es <code>initial + (pulsos − 1) × intervalo</code> (Rayo de hielo = 2,7 s; Lluvia de flechas = 1,5 s; Temblor sísmico = 1,6 s), con el primer pulso inmediato si <code>initial = 0</code> y el último al terminar. El tooltip y el editor muestran estos valores; los combos indican ventana y enfriamiento si caduca.
+      </div>
+    </article>
+  );
+}
+
+function Builds() {
+  return (
+    <article>
+      <h3>Qué lleva cada unidad</h3>
+      <ul className="manual-ul">
+        <li><strong>Arma:</strong> define daño de autoataque, velocidad, alcance y las habilidades Q/W/E y pasivas disponibles. Las armas a dos manos bloquean la mano secundaria.</li>
+        <li><strong>Mano secundaria:</strong> solo con armas de una mano. Aporta estadísticas y, en algunos casos, energía, resistencia a CC o salud.</li>
+        <li><strong>Cabeza, pecho y botas:</strong> se eligen de forma independiente; no es obligatorio llevar el mismo tipo de armadura en las tres. El pecho es el que aporta armadura, resistencia mágica y resistencia a CC; cabeza, pecho y botas aportan salud y energía.</li>
+        <li><strong>Capa:</strong> su pasiva se aplica automáticamente.</li>
+        <li><strong>Poción:</strong> se usa con <Key>1</Key>. <strong>Comida:</strong> se consume automáticamente al empezar y dura toda la batalla (su efecto estadístico se aplica desde el inicio).</li>
+      </ul>
+      <h3>Cómo editar una build</h3>
+      <ol className="manual-ol">
+        <li>En la sala de preparación pulsa <strong>Editar build</strong> en la tarjeta de la unidad.</li>
+        <li>Elige objeto en cada ranura. Al cambiar a un arma a dos manos se descarta la mano secundaria y se recalculan las habilidades.</li>
+        <li>Elige Q, W, E y la pasiva del arma, y las activas/pasivas de casco, pecho y botas en las tarjetas de habilidad.</li>
+        <li>Revisa la columna derecha: estadísticas T7 calculadas, vista previa del motor y validación.</li>
+        <li>Pulsa <strong>Aplicar build</strong>. Si hay cualquier error, el botón permanece desactivado.</li>
+      </ol>
+      <h3>Validación y fidelidad</h3>
+      <ul className="manual-ul">
+        <li><strong>Fiel:</strong> la mecánica principal se ejecuta con los datos y fórmulas del cliente (incluidos combos multispell, eventos activos, resurrección, enlace de almas, Furia del Cielo, Triple patada y cambiaformas).</li>
+        <li><strong>Adaptado:</strong> la mecánica principal funciona, pero alguna parte compleja (canalizaciones ligadas a movimiento, auras, cadenas/condiciones de equipo poco frecuentes) se aproxima.</li>
+        <li><strong>No soportado:</strong> no se permite seleccionarla. La validación impide aplicar una build con habilidades no soportadas o de otra ranura.</li>
+      </ul>
+      <div className="manual-callout">
+        <strong>Datos:</strong> todo sale de los volcados de <code>ao-data/ao-bin-dumps</code> fijados en <code>data/lock.json</code>. Para actualizar tras un parche del juego: <code>npm run data:update</code> y después <code>npm run validate</code>.
+      </div>
+      <h3>Plantillas y composiciones</h3>
+      <p>El botón «Cargar plantilla ZvZ» rellena el equipo con una composición equilibrada de tanques, sanadores, DPS a distancia, soporte y cuerpo a cuerpo. En 10v10 y 20v20 la plantilla repite algunos roles con builds distintas; puedes editar cada ranura por separado. Las plantillas incluyen también builds de cambiaformas (pantera y oso).</p>
+      <h3>Biblioteca local: guardar y cargar</h3>
+      <ul className="manual-ul">
+        <li><strong>Equipos:</strong> en la sala de preparación pulsa «Guardar equipo» para guardar la composición de un lado con un nombre. «Equipos guardados» lista tus equipos y permite cargarlos en el lado activo (se recortan o completan si el formato tiene otro número de ranuras).</li>
+        <li><strong>Builds:</strong> en el editor pulsa «Guardar build» (solo si la validación no tiene errores) y «Cargar build» para reutilizarla en cualquier unidad.</li>
+        <li>Todo se guarda en el <code>localStorage</code> del navegador y se revalida contra el dataset T7 al cargar; si un objeto o habilidad dejara de ser válido tras actualizar datos, se rechaza.</li>
+      </ul>
+      <h3>Comparador A/B</h3>
+      <p>En la sala de preparación (modos PvP) pulsa «Comparar A/B»: se enfrentan tus equipos Azul (A) y Rojo (B) controlados por la IA en varias semillas deterministas (3, 5 o 10) y se muestran victorias, daño, curación, daño recibido, supervivientes y el detalle de cada batalla. Los equipos no se modifican.</p>
+    </article>
+  );
+}
+
+function Turnos() {
+  return (
+    <article>
+      <h3>Modo por turnos (WEGO)</h3>
+      <p>Es una modalidad táctica donde ambos equipos preparan sus órdenes en paralelo y las ejecutan a la vez. No hay reloj en tiempo real durante la planificación: puedes pensar con calma.</p>
+      <h3>El ciclo de un turno</h3>
+      <ol className="manual-ol">
+        <li><strong>Planificación (una acción por unidad y turno):</strong> el mundo está congelado. Cada unidad tiene un <strong>rango de movimiento por turno = velocidad efectiva × 2,0 s</strong>, dibujado como un aro azul alrededor de las unidades seleccionadas. Haz clic derecho para preparar movimiento o ataque dentro de ese rango (el destino se recorta al límite) o pulsa una habilidad para prepararla. Cada unidad solo puede tener <strong>una orden por turno</strong>: mover, atacar, atacar-mover o lanzar una habilidad. Cualquier orden nueva sustituye por completo a la anterior (también una habilidad ya preparada); no se pueden encadenar dos habilidades ni combinar movimiento y lanzamiento en el mismo turno. Pulsa <Key>S</Key> para retirar la orden de las unidades seleccionadas.</li>
+        <li><strong>Finalizar turno:</strong> pulsa el botón <strong>Finalizar turno ▶</strong> (o <Key>Enter</Key>). La IA también planifica una única acción por unidad y a continuación se aplican las órdenes de ambos bandos.</li>
+        <li><strong>Resolución (2,0 s):</strong> se simulan 40 ticks de 0,05 s con todos los equipos activos: las unidades se mueven, autoataquean, completan lanzamientos, canalizan hechizos, aplican CC, DoT, etc. Durante la ventana del turno cada unidad puede ejecutar <strong>como máximo un lanzamiento de habilidad</strong> (el Mundo lo bloquea aunque lleguen órdenes duplicadas). Las órdenes que no se pueden pagar en energía o están en enfriamiento simplemente no se ejecutan.</li>
+        <li><strong>Siguiente turno:</strong> cuando termina la resolución se abre otra planificación en la que se ve el resultado. El contador de turno sube y se repite hasta que un equipo sea eliminado o se agote el tiempo de combate acumulado.</li>
+      </ol>
+      <h3>Qué cambia respecto al tiempo real</h3>
+      <div className="manual-table-wrap">
+        <table className="manual-table">
+          <thead><tr><th>Tiempo real</th><th>Por turnos</th></tr></thead>
+          <tbody>
+            <tr><td>La simulación avanza continua; los enfriamientos y la energía corren mientras juegas.</td><td>El tiempo solo avanza durante los 2,0 s de resolución. En planificación los enfriamientos y la energía están congelados.</td></tr>
+            <tr><td>Los comandos se aplican al instante; una unidad solo puede lanzar una habilidad por tick (no dos a la vez).</td><td>Los comandos se acumulan y se aplican al finalizar el turno; una sola acción por unidad y turno, una sola habilidad por unidad durante la ventana de resolución y como máximo una habilidad por tick; los de la IA se planifican antes de aplicar los tuyos y se resuelven a la vez.</td></tr>
+            <tr><td>Pausa con Espacio y velocidad 2× en local.</td><td>Sin pausa ni velocidad 2× en local; cada turno tiene una fase de planificación y otra de resolución.</td></tr>
+            <tr><td>La IA reacciona cada ~0,24 s.</td><td>La IA planifica una vez por turno: ataque, movimiento, curación y habilidades según el estado congelado.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Consejos tácticos</h3>
+      <ul className="manual-ul">
+        <li>Usa la fase de planificación para colocar tanques delante y rangos detrás; en la resolución las unidades atacarán al objetivo enemigo más cercano o al que les ordenaste.</li>
+        <li>El aro azul de cada unidad seleccionada marca su alcance de movimiento del turno. Unidades ralentizadas o con menos velocidad tienen un aro más pequeño y su orden se recorta a ese alcance.</li>
+        <li>Elegir una habilidad consume la acción del turno de esa unidad: no podrá moverse ese turno (salvo el movimiento automático de ataque) ni lanzar otra habilidad. Elige bien entre atacar, reposicionarte o usar una habilidad.</li>
+        <li>Las habilidades con tiempo de lanzamiento o canalización largo pueden quedar canceladas si la unidad es aturdida, silenciada o desplazada durante la resolución; en turnos no puedes combinar una habilidad con una orden de movimiento en el mismo turno, pero sí preparar una orden de movimiento en un turno posterior para cancelar una canalización que siga activa del turno anterior.</li>
+        <li>Los canales de varios ticks, como Lluvia de flechas, siguen resolviéndose durante los 2,0 s y pueden completarse en turnos posteriores si la canalización dura más.</li>
+        <li>Los efectos de CC aplicados en un turno descuentan su duración en el turno del bando afectado, igual que los DoT/HoT.</li>
+        <li>En online por turnos, cada jugador envía sus órdenes cuando pulsa Finalizar turno; cuando ambos han enviado, los dos clientes aplican y resuelven el turno de forma idéntica. Si el rival ya envió sus órdenes verás «Rival listo» y podrás terminar de preparar las tuyas.</li>
+      </ul>
+    </article>
+  );
+}
+
+function Online() {
+  return (
+    <article>
+      <h3>Crear o unirse a una sala</h3>
+      <ol className="manual-ol">
+        <li>Pulsa <strong>Duelo PvP online</strong> en la portada.</li>
+        <li>El anfitrión rellena su nombre, modo, mapa y ritmo (tiempo real o por turnos) y pulsa <strong>Crear sala y entrar</strong>.</li>
+        <li>Comparte el código de 4 caracteres. El invitado escribe el código y pulsa <strong>Unirse y entrar</strong>; entra como equipo Rojo.</li>
+        <li>Ambos editan su equipo en la sala. Pulsa <strong>Guardar equipo</strong> para enviarlo al servidor; el estado cambia a «Equipo guardado en la sala». Solo entonces se habilita <strong>Listo</strong>.</li>
+        <li>Cuando ambos están listos, el servidor reparte una semilla y la batalla empieza en los dos navegadores.</li>
+      </ol>
+      <h3>Tiempo real online</h3>
+      <p>Ambos clientes ejecutan la misma simulación en turnos lockstep de 100 ms. Cada jugador envía sus órdenes del turno; cuando llegan las del rival, ambos aplican primero Azul y después Rojo y avanzan dos ticks de 50 ms. Si la red va justa, el juego se ralentiza ligeramente pero no se desincroniza.</p>
+      <h3>Por turnos online</h3>
+      <p>El anfitrión elige «Por turnos» al crear la sala. Durante la planificación puedes preparar órdenes con calma; al pulsar <strong>Finalizar turno</strong> se envían al rival (o se envían solas al agotarse la cuenta atrás de 60 s). Cuando ambos han enviado, los dos clientes aplican las mismas órdenes y resuelven 2,0 s de combate. El botón muestra «Esperando al rival…» si ya enviaste y «Resolviendo…» cuando llega su trama.</p>
+      <h3>Reglas y fin de partida</h3>
+      <ul className="manual-ul">
+        <li>No puedes mover ni lanzar habilidades con unidades del rival: el motor filtra siempre por el lado del jugador.</li>
+        <li>Gana el equipo que elimine a todas las unidades rivales; si se agota el tiempo (5 minutos de simulación), gana el que tenga más unidades vivas y, en empate, más salud total.</li>
+        <li>Si un jugador sale de la sala o cierra la pestaña, el otro recibe un aviso y la partida termina.</li>
+        <li>No hay reconexión ni recuperación de estado: si se pierde la conexión, hay que volver a crear la sala.</li>
+      </ul>
+      <div className="manual-callout">
+        <strong>Servidor:</strong> en desarrollo usa <code>npm run dev:full</code> (Vite en :5173 y WebSocket en :8877). En producción, <code>npm run build</code> y <code>npm start</code> sirven la app y el WebSocket en el mismo puerto :8877.
+      </div>
+    </article>
+  );
+}
+
+function Pve() {
+  return (
+    <article>
+      <h3>Encuentros contra jefes de Albion</h3>
+      <p>Además de los duelos ZvZ, el simulador incluye <strong>8 jefes T8 reales</strong> extraídos de <code>mobs.json</code>: Azaryon el Dragón de Fuego, el Constructor avaloniano, el Capitán caballero avaloniano, el Jefe de guerra, el Caballero de Morgana, el Basilisco de cristal avaloniano, Sir Bedivere (Rey herido de Avalon) y la Archimaga avaloniana. Cada uno tiene su retrato, estadísticas reales y hasta 7 habilidades propias.</p>
+      <h3>Cómo iniciar un encuentro</h3>
+      <ol className="manual-ol">
+        <li>En la sala de preparación elige <strong>1 vs Jefe</strong>, <strong>5 vs Jefe</strong>, <strong>10 vs Jefe</strong> o <strong>20 vs Jefe</strong>. El formato PvP se desactiva solo.</li>
+        <li>Elige el jefe en la lista (se muestra su ficha con HP, armadura, resistencias, velocidad, daño y habilidades con enfriamiento).</li>
+        <li>Elige mapa y ritmo (tiempo real o por turnos) y edita tu equipo Azul con las ranuras disponibles.</li>
+        <li>Pulsa <strong>Iniciar encuentro contra el jefe</strong>. La IA controla al jefe: elige objetivos, agrupa a los jugadores con sus habilidades de área y mantiene su autoataque si lo tiene.</li>
+      </ol>
+      <h3>Escalado de los modos</h3>
+      <div className="manual-table-wrap">
+        <table className="manual-table">
+          <thead><tr><th>Modo</th><th>Unidades tuyas</th><th>HP del jefe</th><th>Daño del jefe</th></tr></thead>
+          <tbody>
+            <tr><td>1 vs Jefe</td><td>1 (DPS de fuego de plantilla)</td><td>3,5 % del HP base</td><td>36 %</td></tr>
+            <tr><td>5 vs Jefe</td><td>5 (plantilla 5v5)</td><td>15 %</td><td>60 %</td></tr>
+            <tr><td>10 vs Jefe</td><td>10 (plantilla 10v10)</td><td>32 %</td><td>80 %</td></tr>
+            <tr><td>20 vs Jefe</td><td>20 (plantilla 20v20)</td><td>100 % (HP real)</td><td>100 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Las habilidades del jefe se ejecutan con el intérprete de hechizos del simulador (áreas, golpes, empujones, escudos, estados…), usando el poder de habilidad y el enfriamiento adaptados de su ficha. La resistencia a CC de los jefes reales es muy alta (87 380 o 99 999 en los datos del cliente), por lo que el control de masas apenas les afecta: es fiel al juego.</p>
+      <div className="manual-callout">
+        <strong>Consejo:</strong> los jefes con enorme HP necesitan foco coordinado y curación sostenida. En 1vBoss el jefe recibe mucho menos daño y golpea más suave, pero tu única unidad no tiene relevos: usa tus habilidades defensivas y la poción a tiempo.
+      </div>
+    </article>
+  );
+}
+
+function Avanzado() {
+  return (
+    <article>
+      <h3>Combos (multispell)</h3>
+      <p>Muchas habilidades del cliente tienen una segunda pulsación o una cadena de pulsaciones. El motor lee el nodo <code>multispell</code>: tras lanzar la habilidad se abre una ventana de tiempo (por ejemplo 2,5 s en Golpe desgarrador, 4 s en Disparo rápido, 8 s en Enlace de almas). Mientras está abierta, el botón muestra la etiqueta <strong>COMBO</strong> y el siguiente hechizo; si vuelves a pulsar la misma tecla, se ejecuta el seguimiento con su propio coste, lanzamiento y enfriamiento. Si la ventana caduca sin completar el combo se aplica el enfriamiento de castigo (<code>timeoutcooldown</code>).</p>
+      <p>Algunas cadenas se autoactivan (<code>autoactivatenextmultispell</code>, p. ej. Tiro de halcón o Puñetazo en picado) y otras permiten repetir el seguimiento dentro de la ventana (<code>castableonlyonce: false</code>, p. ej. Flecha Celeste de Furia del Cielo, con 0,5 s entre disparos). La IA también encadena combos.</p>
+      <h3>Eventos activos</h3>
+      <p>Los nodos <code>applyeffectoneventactive</code> registran escuchas en las unidades objetivo que se disparan cuando ocurre un evento: <code>AutoAttack</code> (p. ej. Flechas explosivas), <code>ReceiveDamage</code>/<code>ReceiveDirectDamage</code> (escudos reactivos, Salvavidas), <code>DoDirectDamage</code> (Furia de sangre, impulso de hacha), <code>SpellRemoved</code> (fin de escudo sagrado), <code>CastFinished</code>, <code>GotStunned</code>, <code>GotRooted</code> y <code>GotSlowed</code>. Cada escucha tiene duración, número de usos, probabilidad y destinatario (<code>self</code>, <code>enemy</code>, <code>groundatenemy</code>, etc.).</p>
+      <h3>Habilidades especiales</h3>
+      <ul className="manual-ul">
+        <li><strong>Resurrección</strong> (W del bastón sagrado): resucita a un aliado derribado hace menos de 10 s con el 30 % de su salud. El aliado resucitado no puede volver a resucitarse durante 180 s. Los cadáveres resucitables muestran un aro dorado con una cruz en el campo; apunta con la habilidad y haz clic sobre ellos.</li>
+        <li><strong>Triple patada</strong> (W de guantes): carga hacia el punto señalado (mínimo 5 m), golpea tres veces en un área de 4 m a lo largo de 0,5 s y arrastra hasta un jugador enemigo junto a ti si no es inmune.</li>
+        <li><strong>Furia del Cielo</strong> (E del arco de cristal): salta al punto señalado, queda indetectable e intocable durante 3,75 s y abre la ventana de <strong>Flecha Celeste</strong> para disparar rayos de área (hasta 3,5 s, un disparo cada 0,5 s). Al terminar aplica su enfriamiento de 25 s.</li>
+        <li><strong>Enlace de almas</strong> (E del bastón de naturaleza avaloniano): dos pulsaciones para elegir dos objetivos y conectarlos 5 s (haz azul). Dos aliados comparten el 50 % del daño recibido y el 75 % de la curación recibida; un aliado y un enemigo redirigen el 10 % del daño del aliado al enemigo y el 50 % de la curación del enemigo al aliado; dos enemigos se infligen el 10 % del daño recibido.</li>
+      </ul>
+      <h3>Cambiaformas</h3>
+      <p>Los 8 bastones de cambiaformas T7 están disponibles en el editor (rama «Bastón de cambiaformas») y en las plantillas Pantera y Oso. En forma humana usan sus habilidades Q/W/E (Q y W compartidas, E = transformación). Al lanzar la transformación el personaje adopta la forma durante su duración (12 s pantera, 30 s oso, 20 s hombre lobo, etc.) con las estadísticas de <code>transformations.json</code> (salud, armadura, resistencias, daño, velocidad, alcance, bonos de daño de habilidad) y sus tres habilidades propias: Q y W de la forma y E para volver a la forma humana. Los hechizos de lanzamiento del tipo «Polimorfo» aplican al enemigo un estado polimorfo que le impide atacar y lanzar hechizos y lo ralentiza.</p>
+      <p>La energía y la salud conservan su proporción al transformarse y al revertir; los enfriamientos humanos siguen corriendo mientras dura la forma. La duración es la del nodo <code>transformation</code> del cliente; el cambio automático al expirar revierte la forma.</p>
+      <h3>Replays y exportación</h3>
+      <p>Cada partida local graba la configuración inicial (modo, mapa, semilla, equipos y jefes) y todas las órdenes aplicadas, incluidas las de la IA. La reproducción crea un mundo nuevo con la misma semilla y reaplica las órdenes en su tick exacto, por lo que el resultado es determinista. En la portada, «Replays» permite ver, descargar, eliminar e importar archivos JSON; en la pantalla de resultados puedes descargar el replay y exportar la tabla de resultados en CSV.</p>
+      <div className="manual-callout">
+        <strong>Iconos:</strong> los objetos usan la API oficial de render de Albion (<code>render.albiononline.com/v1/item/…</code>). Las habilidades prueban primero la API oficial de hechizos con el <code>uisprite</code> del juego, después el identificador del hechizo, luego All Things Albion y, por último, el icono del objeto asociado (p. ej. la poción); si todo falla se muestran las iniciales.
+      </div>
+    </article>
+  );
+}
+
+function Tutorial() {
+  return (
+    <article>
+      <h3>Batalla de ejemplo</h3>
+      <p>Desde la portada, pulsa <strong>Batalla de ejemplo</strong> y elige ritmo: tiempo real o por turnos. Se juega un 5v5 en Paso de las Tierras Altas con dos composiciones de plantilla; tú llevas el equipo Azul y una IA fácil lleva el Rojo.</p>
+      <h3>Qué hace especial a la IA fácil</h3>
+      <ul className="manual-ul">
+        <li>Empieza a reaccionar a los 2,5 s y planifica/decide más despacio.</li>
+        <li>No usa habilidades, pociones, activas de armadura ni de botas: solo se mueve y autoataquea.</li>
+        <li>Tú tienes sanadores, tanque con CC, rangos y soporte; úsalo para aprender a encadenar habilidades.</li>
+      </ul>
+      <h3>Guía interactiva</h3>
+      <p>Durante la partida verás el panel «Guía de ejemplo» con siete pasos que se marcan solos al completarlos:</p>
+      <ol className="manual-ol">
+        <li><strong>Selecciona una unidad:</strong> clic izquierdo sobre una unidad azul o su tarjeta del panel derecho.</li>
+        <li><strong>Muévete por el campo:</strong> clic derecho en el suelo. En tiempo real verás a las unidades desplazarse; en por turnos aparecerá una línea dorada de destino que se ejecutará al finalizar el turno.</li>
+        <li><strong>Ataca a un enemigo:</strong> clic derecho sobre un rojo, o pulsa <Key>A</Key> y clic en el suelo para ataque-movimiento.</li>
+        <li><strong>Lanza una habilidad Q:</strong> pulsa <Key>Q</Key> y después clic izquierdo sobre el objetivo o el suelo. Por ejemplo, Giro potente del martillo golpea en cono.</li>
+        <li><strong>Lanza una habilidad E:</strong> pulsa <Key>E</Key> y elige objetivo. Con el tanque seleccionado, Placaje se lanza sobre el suelo cerca del grupo enemigo.</li>
+        <li><strong>Bebe una poción:</strong> selecciona una unidad y pulsa <Key>1</Key>.</li>
+        <li><strong>Gana la batalla:</strong> elimina a las cinco unidades rojas.</li>
+      </ol>
+      <div className="manual-callout">
+        Si te atascas, pulsa <strong>Ocultar</strong> en la guía para ver mejor el campo y <strong>Mostrar guía</strong> para recuperarla. Desde la pausa o la propia guía puedes abrir este manual sin salir de la partida.
+      </div>
+    </article>
+  );
+}
+
+function Ayuda() {
+  return (
+    <article>
+      <h3>Problemas frecuentes</h3>
+      <div className="manual-table-wrap">
+        <table className="manual-table">
+          <tbody>
+            <tr><th>No se conecta el PvP online</th><td>Comprueba que el servidor de salas está arrancado: <code>npm run dev:full</code> en desarrollo o <code>npm start</code> tras <code>npm run build</code>. En desarrollo Vite usa :5173 y WebSocket :8877; en producción ambos van por :8877.</td></tr>
+            <tr><th>El botón «Listo» está desactivado</th><td>Debes guardar tu equipo en la sala primero y que el rival también haya guardado el suyo. Si el anfitrión cambia modo, mapa o ritmo, los equipos guardados se descartan y hay que volver a guardarlos.</td></tr>
+            <tr><th>Una habilidad no se lanza</th><td>Revisa el enfriamiento (número sobre el icono), la energía (coste ⚡), que la unidad no esté aturdida o silenciada y, en por turnos, que la orden esté en la lista «Órdenes preparadas».</td></tr>
+            <tr><th>No puedo guardar una build</th><td>El editor muestra el motivo en «Validación»: normalmente una habilidad de otra ranura, un arma a dos manos con offhand o una habilidad marcada como No soportada.</td></tr>
+            <tr><th>El rival no ve mis órdenes en por turnos</th><td>Las órdenes no se envían hasta que pulsas <strong>Finalizar turno</strong>. Hasta entonces puedes cambiarlas o retirarlas con <Key>S</Key>.</td></tr>
+            <tr><th>La batalla online avanza lenta</th><td>El lockstep espera las tramas de ambos clientes. Si un jugador tiene la pestaña en segundo plano o mucha latencia, los turnos tardan más; vuelve a poner la pestaña en primer plano.</td></tr>
+            <tr><th>¿Dónde están las estadísticas y fórmulas?</th><td>En el botón «Datos y fidelidad» de la portada y en los documentos <code>docs/FIDELITY.md</code>, <code>docs/DATA_PIPELINE.md</code> y <code>docs/PVP_PROTOCOL.md</code>.</td></tr>
+            <tr><th>¿Cómo veo una partida anterior?</th><td>Las batallas locales se graban automáticamente (semilla + órdenes). En la portada pulsa «Replays» para reproducirlas, descargarlas o importar un JSON exportado. En la pantalla de resultados también puedes descargar el replay y exportar la tabla en CSV.</td></tr>
+            <tr><th>¿Se guardan mis equipos y builds?</th><td>Sí, en la biblioteca local del navegador (localStorage). No se envían a ningún servidor; puedes borrarlos desde las mismas ventanas de biblioteca.</td></tr>
+            <tr><th>¿Cómo pruebo el funcionamiento y el balance de forma automática?</th><td>Pulsa «Pruebas automáticas» en la portada o en la sala de preparación para lanzar una batería de batallas IA vs IA (PvP 5v5/10v10/20v20, jefes en 20vBoss/10vBoss… y rondas por turnos) con informe de victorias, daño, duración, zonas de aviso, errores y avisos. Por consola: <code>npm run sim:quick</code>, <code>npm run sim</code>, <code>npm run sim:check</code> y <code>npm run sim:full</code>; el detalle está en <code>docs/BALANCE.md</code>.</td></tr>
+            <tr><th>El jefe no recibe el daño que esperaba</th><td>Los jefes tienen armadura, resistencia mágica y resistencia a CC propias de su ficha T8. En los modos 1vBoss, 5vBoss y 10vBoss el HP y el daño están escalados respecto a 20vBoss para que sean desafíos progresivos; consulta la ficha del jefe en la sala de preparación.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Atajos de teclado</h3>
+      <p><Key>Q</Key> <Key>W</Key> <Key>E</Key> <Key>R</Key> <Key>D</Key> <Key>F</Key> <Key>1</Key> habilidades y poción · <Key>A</Key> ataque-movimiento · <Key>S</Key> parar · <Key>H</Key> mantener · Ctrl+<Key>1</Key>…<Key>6</Key> guardar grupo · Mayús+<Key>1</Key>…<Key>6</Key> recuperar grupo · <Key>Espacio</Key> pausa en tiempo real · <Key>Enter</Key> finalizar turno · <Key>Esc</Key> cancelar apuntado.</p>
+      <h3>Buenas prácticas para probar composiciones</h3>
+      <ul className="manual-ul">
+        <li>Fija el mismo mapa y formato y cambia solo una build o una ranura entre batallas para aislar su impacto.</li>
+        <li>En modo local ambos equipos son editables: puedes cargar la misma plantilla en Azul y Rojo y usar la «Revancha» para comparar.</li>
+        <li>Usa el registro de combate, la tabla final y el comparador A/B para ver qué rol rindió más.</li>
+        <li>En online, acuerda el ritmo (tiempo real o por turnos) antes de crear la sala; el anfitrión lo decide y el invitado lo ve en la sala.</li>
+      </ul>
+    </article>
+  );
+}

@@ -1,0 +1,56 @@
+{
+  "name": "albion-zvz-rts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Simulador t\u00e1ctico RTS de batallas ZvZ de Albion Online con datos oficiales de ao-bin-dumps",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:server": "node server/index.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "node server/index.mjs --serve",
+    "data:sync": "node scripts/sync-data.mjs",
+    "data:build": "node scripts/build-data.mjs",
+    "data:update": "node scripts/sync-data.mjs && node scripts/build-data.mjs",
+    "data:check": "node scripts/check-data.mjs",
+    "typecheck": "tsc --noEmit --pretty false",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate": "npm run data:check && npm run typecheck && npm run test && npm run build",
+    "dev:full": "node scripts/dev.mjs",
+    "e2e:local": "node scripts/e2e-smoke.mjs",
+    "e2e:online": "node scripts/e2e-online.mjs",
+    "e2e:turns": "node scripts/e2e-turns.mjs",
+    "e2e:features": "node scripts/e2e-features.mjs",
+    "sim": "node scripts/balance.mjs",
+    "sim:quick": "node scripts/balance.mjs --quick",
+    "sim:check": "node scripts/balance.mjs --battles 1 --bossBattles 1 --pvpDuration 45 --bossDuration 45 --bossSizes 20,5 --bosses all --turns --turnBattles 1 --turnDuration 45 --strict",
+    "sim:full": "node scripts/balance.mjs --battles 5 --bossBattles 2 --pvpDuration 180 --bossDuration 150 --bossSizes 1,5,10,20 --bosses all --maps all --turns --turnBattles 2 --strict",
+    "release:local": "npm run build && node scripts/package-release.mjs",
+    "release:all": "npm run build && node scripts/package-release.mjs --all",
+    "release:package": "node scripts/package-release.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/cinzel": "^5.3.1",
+    "lucide-react": "^1.93.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/ws": "^8.5.13",
+    "@vitejs/plugin-react": "^4.3.4",
+    "puppeteer-core": "^26.2.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}

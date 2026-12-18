@@ -1,0 +1,451 @@
+import type { Localized, SupportLevel } from '../data/types';
+
+export type TeamId = 0 | 1;
+export type GameMode = '5v5' | '10v10' | '20v20';
+export type GameRhythm = 'realtime' | 'turns';
+export type BossTeamSize = 1 | 5 | 10 | 20;
+export type AbilityKey = 'q' | 'w' | 'e' | 'head' | 'armor' | 'shoes' | 'potion';
+export type OrderType = 'idle' | 'move' | 'attack' | 'attackMove' | 'cast' | 'hold';
+export type GameStatus = 'running' | 'finished';
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface BuildAbilities {
+  q: string;
+  w: string | null;
+  e: string;
+  passive: string;
+  headActive: string;
+  headPassive: string;
+  armorActive: string;
+  armorPassive1: string;
+  armorPassive2: string | null;
+  shoesActive: string;
+  shoesPassive: string;
+}
+
+export interface Build {
+  id?: string;
+  name?: string;
+  weapon: string;
+  offhand: string | null;
+  head: string;
+  armor: string;
+  shoes: string;
+  cape: string;
+  potion: string;
+  food: string;
+  abilities: BuildAbilities;
+}
+
+export type BuildIssueLevel = 'error' | 'warning';
+export interface BuildIssue {
+  level: BuildIssueLevel;
+  field: string;
+  code: string;
+  message: string;
+}
+
+export interface SpellSource {
+  itemId: string;
+  slot: 'weapon' | 'armor' | 'head' | 'shoes' | 'potion' | 'food' | 'none';
+  abilityPower: number;
+  itemPower: number;
+  /** Crecimiento del daño: 1.0825 armas a una mano, 1.0918 resto. */
+  damageGrowth: number;
+  /** Crecimiento de CC: 1.0474 armas a una mano, 1.0564 resto. */
+  ccGrowth: number;
+  /** true para pociones/comidas: los valores del fichero ya son finales. */
+  unscaled?: boolean;
+}
+
+export interface EquippedAbility {
+  key: AbilityKey;
+  spellId: string;
+  source: SpellSource;
+}
+
+export interface DerivedStats {
+  maxHealth: number;
+  maxEnergy: number;
+  armor: number;
+  magicResistance: number;
+  ccResistance: number;
+  healthRegen: number;
+  energyRegen: number;
+  attackDamage: number;
+  attackSpeed: number;
+  attackRange: number;
+  attackType: 'melee' | 'ranged' | 'magic';
+  moveSpeed: number;
+  cooldownReduction: number;
+  castTimeReduction: number;
+  energyCostReduction: number;
+  healingDealtBonus: number;
+  healingReceivedBonus: number;
+  physicalAttackBonus: number;
+  magicAttackBonus: number;
+  physicalAbilityBonus: number;
+  magicAbilityBonus: number;
+  bonusDefensePvP: number;
+  bonusDamagePvP: number;
+  bonusCcDurationPvP: number;
+  ccResistanceFromPassives: number;
+  focusFirePenetration: number;
+  clothPenetration: number;
+  armorClass: 'cloth' | 'leather' | 'plate' | 'none';
+  averageItemPower: number;
+  itemPowerWeapon: number;
+  abilityPowerWeapon: number;
+}
+
+export type StatusKind =
+  | 'stat'
+  | 'cc'
+  | 'dot'
+  | 'hot'
+  | 'shield'
+  | 'ground'
+  | 'reflect'
+  | 'healonhit'
+  | 'invincibility'
+  | 'ccimmunity'
+  | 'spellimmunity'
+  | 'stealth'
+  | 'charges'
+  | 'untargetable';
+
+export type CcType = 'stun' | 'root' | 'silence' | 'slow' | 'forcedmovement' | 'knockback' | 'pull' | 'cannotattack' | 'transformed';
+
+export interface DotSpec {
+  dtype: 'physical' | 'magic' | 'true';
+  /** Daño ya escalado por poder de habilidad, antes de resistencias. */
+  amount: number;
+  interval: number;
+  initialDelay: number;
+  remainingTicks: number;
+  nextTick: number;
+  sourceTeam: TeamId;
+  sourceUnitId: string;
+  sourceSpellName: string;
+}
+
+export interface HotSpec {
+  amount: number;
+  interval: number;
+  initialDelay: number;
+  remainingTicks: number;
+  nextTick: number;
+  sourceUnitId: string;
+  sourceSpellName: string;
+}
+
+export interface ActiveStatus {
+  uid: number;
+  kind: StatusKind;
+  spellId: string;
+  spellName: string;
+  /** Categoría del hechizo que lo aplicó (buff, debuff, foodbuff, etc.). */
+  category: string;
+  sourceUnitId: string;
+  sourceTeam: TeamId;
+  sourceItemId: string;
+  targetUnitId?: string;
+  appliedAt: number;
+  duration: number;
+  remaining: number;
+  /** Para buffs 'stat': tipo de estadística del fichero (p. ej. movespeedbonus). */
+  statType?: string;
+  /** Valor ya convertido a unidad de juego (puntos deresistencia, fracción, etc.). */
+  value?: number;
+  maxStacks?: number;
+  stacks?: number;
+  /** CC */
+  ccType?: CcType;
+  /** DoT/HoT */
+  dot?: DotSpec;
+  hot?: HotSpec;
+  shield?: { initial: number; remaining: number };
+  /** Reflect / heal on hit */
+  reflect?: { percent: number; dtype: 'physical' | 'magic' | 'true'; sourcePower?: number };
+  healOnHit?: { percent: number; dtype: 'physical' | 'magic' | 'true'; maxHealPercent: number; accumulatedHeal: number; lastReset: number };
+  /** Condiciones IfSpellActive (cargas) */
+  chargeSpell?: string;
+  /** Inmunidades */
+  immunityTypes?: string[];
+  /** Ground effect spell id for visual */
+  groundSpellId?: string;
+  /** Marca de efectos que solo deben afectar una vez */
+  onlyOnce?: boolean;
+}
+
+export interface CooldownState {
+  remaining: number;
+  total: number;
+}
+
+export interface ComboState {
+  /** Hechizo que se ejecuta al volver a pulsar la misma tecla dentro de la ventana. */
+  nextSpellId: string;
+  /** Momento (World.time) en que caduca la ventana de combinación. */
+  expiresAt: number;
+  /** Momento en que el siguiente hechizo se activa solo (si el nodo lo permite). */
+  autoAt?: number;
+  /** Enfriamiento aplicado si la ventana caduca sin completar la combinación. */
+  timeoutCooldown: number;
+  /** Segundos extra de ventana al encadenar con éxito (informativo). */
+  extend: number;
+  /** true si la combinación solo puede ejecutarse una vez por lanzamiento inicial. */
+  castableOnlyOnce: boolean;
+  /** true si el siguiente hechizo puede repetirse mientras dure la ventana (p. ej. Flecha Celeste). */
+  repeatable: boolean;
+}
+
+export interface AbilityRuntime {
+  key: AbilityKey;
+  spellId: string;
+  source: SpellSource;
+  cooldown: CooldownState;
+  /** Enfriamiento propio para habilidades de jefes (ignora recastdelay si está definido). */
+  cooldownOverride?: number;
+  /** Etiqueta legible para habilidades de monstruo/jefe. */
+  label?: Localized;
+  /** Estado de la ventana de combinación (nodos multispell). */
+  combo?: ComboState | null;
+}
+
+export interface CastingState {
+  abilityKey: AbilityKey;
+  spellId: string;
+  source: SpellSource;
+  remaining: number;
+  total: number;
+  targetUnitId?: string;
+  targetPos?: Vec2;
+  dir?: Vec2;
+  /** Posición de la unidad al iniciar el casteo/canalización: si se desplaza, se interrumpe. */
+  startPos?: Vec2;
+  /** Canalización */
+  channel?: {
+    spellId: string;
+    remainingTicks: number;
+    interval: number;
+    /** Retardo hasta el primer pulso (initialeffectinterval). */
+    initial: number;
+    /** Momento (World.time) de inicio de la canalización para programar pulsos sin deriva. */
+    startedAt: number;
+    timer: number;
+    targetUnitId?: string;
+    targetPos?: Vec2;
+    dir?: Vec2;
+    /** Pulsos ya ejecutados (0-based). */
+    tickIndex: number;
+  };
+  /** Efectos que deben resolverse al terminar la canalización */
+  channelingSpellNode?: any;
+}
+
+/** Escucha de evento activo registrada por un hechizo (`applyeffectoneventactive`). */
+export interface EventListenerState {
+  uid: number;
+  /** Evento que lo dispara: AutoAttack, ReceiveDamage, ReceiveDirectDamage, DoDirectDamage, SpellRemoved… */
+  event: string;
+  /** Hechizo que se ejecuta al dispararse. */
+  spellId: string;
+  /** Destinatario del efecto: self, enemy, groundatenemy, originalcaster… */
+  targetMode: string;
+  rootSpellId: string;
+  rootName: string;
+  source: SpellSource;
+  casterId: string;
+  casterTeam: TeamId;
+  /** Si el hechizo debe lanzarse como la unidad que protagoniza el evento. */
+  castAsEventTarget: boolean;
+  remaining: number;
+  count: number;
+  chance: number;
+  /** Filtro para eventos SpellRemoved. */
+  removedSpell?: string;
+}
+
+export interface UnitFormState {
+  type: string;
+  name: Localized;
+  /** Momento en que la transformación revierte sola. */
+  until: number;
+  saved: {
+    stats: DerivedStats;
+    abilities: Record<AbilityKey, AbilityRuntime>;
+    passives: { spellId: string; source: SpellSource }[];
+    radius: number;
+  };
+}
+
+/** Zona de aviso que marca un hechizo enemigo antes de resolver su efecto/daño. */
+export interface TelegraphZone {
+  id: number;
+  spellId: string;
+  spellName: Localized;
+  sourceUnitId: string;
+  sourceTeam: TeamId;
+  kind: 'circle' | 'cone' | 'line';
+  center: Vec2;
+  radius?: number;
+  origin?: Vec2;
+  /** Ángulo en radianes (cono/línea). */
+  angle?: number;
+  /** Apertura en radianes (cono) o anchura en metros (línea). */
+  width?: number;
+  length?: number;
+  inner?: number;
+  startAt: number;
+  impactAt: number;
+}
+
+export interface UnitState {
+  id: string;
+  team: TeamId;
+  /** Presente solo en unidades jefe/monstruo. */
+  isBoss?: boolean;
+  bossId?: string;
+  /** Escala de encuentro aplicada a un jefe (hp/damage) para modo 1vBoss..20vBoss. */
+  bossScale?: { hp: number; dmg: number };
+  displayName: string;
+  build: Build;
+  stats: DerivedStats;
+  hp: number;
+  energy: number;
+  alive: boolean;
+  pos: Vec2;
+  facing: Vec2;
+  radius: number;
+  order: OrderType;
+  moveTarget: Vec2 | null;
+  attackTargetId: string | null;
+  /** Objetivo de hechizo pendiente para la siguiente pulsación de tecla. */
+  pendingTarget?: { unitId?: string; pos?: Vec2 } | null;
+  autoAttackCooldown: number;
+  abilities: Record<AbilityKey, AbilityRuntime>;
+  foodSource: SpellSource | null;
+  passives: { spellId: string; source: SpellSource }[];
+  /** Escuchas de eventos activos (applyeffectoneventactive). */
+  listeners: EventListenerState[];
+  /** Primer objetivo de Enlace de almas a la espera de la segunda pulsación. */
+  pendingSoulLink?: { unitId: string; expiresAt: number };
+  /** Momento hasta el que la unidad no puede ser resucitada de nuevo. */
+  reviveBlockedUntil?: number;
+  /** Estado de cambiaformas activo (transformations.json). */
+  form?: UnitFormState;
+  /** Último tick en el que la unidad lanzó una habilidad (evita dos lanzamientos simultáneos). */
+  lastCastTick?: number;
+  /** Hechizos lanzados por la unidad en la ventana de resolución del turno actual. */
+  turnCasts?: number;
+  statuses: ActiveStatus[];
+  casting: CastingState | null;
+  /** Historial de daño recibido por unidad para resiliencia (focus fire). */
+  damageLog: { sourceUnitId: string; at: number; melee: boolean }[];
+  /** Curación recibida por sanadores en ventana de healing sickness. */
+  healLog: { sourceUnitId: string; at: number }[];
+  /** Acumuladores de cargas pasivas */
+  spellCharges: Record<string, { charges: number; updatedAt: number; max: number }>;
+  statsTotals: { damageDealt: number; damageTaken: number; healingDone: number; kills: number; ccAppliedSeconds: number };
+  deathAt?: number;
+}
+
+export interface SoulLinkState {
+  id: number;
+  aId: string;
+  bId: string;
+  /** Equipo del lanzador: distingue aliado de enemigo en el enlace. */
+  team: TeamId;
+  casterId: string;
+  expiresAt: number;
+}
+
+export interface BossSpawnSpec {
+  bossId: string;
+  hpScale: number;
+  dmgScale: number;
+}
+
+export interface Command {
+  /** tick simulación al que pertenece la orden (para bloqueo determinista) */
+  tick: number;
+  player: TeamId;
+  type: 'move' | 'attack' | 'attackMove' | 'cast' | 'stop' | 'hold' | 'select';
+  unitIds: string[];
+  pos?: Vec2;
+  targetUnitId?: string;
+  abilityKey?: AbilityKey;
+}
+
+export interface ProjectileVisual {
+  id: number;
+  from: Vec2;
+  to: Vec2;
+  /** Progreso 0..1 */
+  t: number;
+  speed: number; // unidades por segundo (0 = instantáneo)
+  kind: 'arrow' | 'bolt' | 'magic' | 'fire' | 'frost' | 'holy' | 'nature' | 'physical' | 'arcane';
+  color?: string;
+  sourceTeam: TeamId;
+  targetUnitId?: string;
+}
+
+export interface EffectVisual {
+  id: number;
+  kind: 'circle' | 'ring' | 'cone' | 'line' | 'burst' | 'heal' | 'shield' | 'text';
+  pos: Vec2;
+  radius?: number;
+  length?: number;
+  angle?: number;
+  width?: number;
+  color?: string;
+  ttl: number;
+  maxTtl: number;
+  label?: string;
+}
+
+export interface GroundEffect {
+  id: number;
+  spellId: string;
+  team: TeamId;
+  sourceUnitId: string;
+  source: SpellSource;
+  pos: Vec2;
+  radius: number;
+  remaining: number;
+  interval: number;
+  timer: number;
+  node: any; // nodo spelleffectarea/spellindicationarea normalizado
+  name: string;
+}
+
+export interface CombatLogEntry {
+  id: number;
+  t: number;
+  text: string;
+  team?: TeamId;
+  kind: 'system' | 'kill' | 'damage' | 'heal' | 'cc' | 'cast';
+}
+
+export interface MatchResult {
+  winner: TeamId | null;
+  reason: 'elimination' | 'timeout' | 'surrender';
+  score: [number, number];
+  duration: number;
+}
+
+export interface PlayerSummary {
+  team: TeamId;
+  damage: number;
+  healing: number;
+  damageTaken: number;
+  kills: number;
+  alive: boolean;
+}
+
+export type { Localized, SupportLevel };

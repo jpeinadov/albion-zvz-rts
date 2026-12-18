@@ -1,0 +1,27 @@
+{
+  "generatedAt": "2026-12-17T17:05:18.618Z",
+  "sourceCommit": "d277a5cf8a76535f1dccadbf35b36350ae2665aa",
+  "counts": {
+    "weapons": 137,
+    "offhands": 18,
+    "heads": 28,
+    "armors": 28,
+    "shoes": 28,
+    "capes": 15,
+    "potions": 5,
+    "foods": 8,
+    "bosses": 8,
+    "transformations": 8,
+    "spells": 1831
+  },
+  "support": {
+    "full": 1562,
+    "adapted": 145,
+    "limited": 0,
+    "unsupported": 124
+  },
+  "excluded": 0,
+  "errors": 0,
+  "bytes": 2617038,
+  "issues": []
+}

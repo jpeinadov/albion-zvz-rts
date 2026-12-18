@@ -1,0 +1,33 @@
+{
+  "sourceRepository": "https://github.com/ao-data/ao-bin-dumps",
+  "sourceCommit": "d277a5cf8a76535f1dccadbf35b36350ae2665aa",
+  "sourceCommitDate": "2026-11-26T11:59:59Z",
+  "sourceCommitMessage": "Merge pull request #88 from ao-data/updates-20261126",
+  "syncedAt": "2026-12-17T16:23:26.217Z",
+  "files": {
+    "items.json": {
+      "sha256": "9b6346d1ed5cc9be2dde9af54cb47ade1d94dd9efeaafb099cdf38e5a185b956",
+      "bytes": 17479537
+    },
+    "spells.json": {
+      "sha256": "0ca66d6feb5bf8bee9adfb7b032998e4b1a868d1b1c5f4c3f3a62d5fb229a0ca",
+      "bytes": 14883077
+    },
+    "localization.json": {
+      "sha256": "6be23525d2ebacb4bd817295a5be301351b5433567511e62a99e13d4a94c462d",
+      "bytes": 94787665
+    },
+    "gamedata.json": {
+      "sha256": "459e7df68165ac0cdac26c970ff84df906c2f735da55ac6e0747fa1ae3b8368e",
+      "bytes": 186903
+    },
+    "mobs.json": {
+      "sha256": "3b55d36459f782fecd0b8f8da72c897c6b634ce9aac9ecaf29646da38811f2ea",
+      "bytes": 19830324
+    },
+    "transformations.json": {
+      "sha256": "057f1e2b04cd8abc4a67df23ca11c031b574d25b4011a5c3b2291810fee1f3b2",
+      "bytes": 31592
+    }
+  }
+}
