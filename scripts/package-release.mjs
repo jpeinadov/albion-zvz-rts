@@ -78,24 +78,21 @@ function parseArgs(argv) {
 }
 
 function extractArchive(archive, dest) {
-  let cmd;
-  let args;
-  if (archive.endsWith('.zip')) {
-    if (process.platform === 'win32') {
-      const q = (s) => s.replace(/'/g, "''");
-      cmd = 'powershell';
-      args = ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${q(archive)}' -DestinationPath '${q(dest)}' -Force`];
-    } else {
-      cmd = 'unzip';
-      args = ['-q', '-o', archive, '-d', dest];
-    }
+  const isZip = archive.endsWith('.zip');
+  let r;
+  if (isZip && process.platform !== 'win32') {
+    r = spawnSync('unzip', ['-q', '-o', archive, '-d', dest], { encoding: 'utf8' });
   } else {
-    cmd = 'tar';
-    args = ['-xf', archive, '-C', dest];
+    // tar.exe (bsdtar) de Windows 10/11 y runners de CI extrae zip, tar.gz y tar.xz.
+    r = spawnSync('tar', ['-xf', archive, '-C', dest], { encoding: 'utf8' });
   }
-  const r = spawnSync(cmd, args, { encoding: 'utf8' });
+  if (r.status !== 0 && isZip && process.platform === 'win32') {
+    // Respaldo con PowerShell si tar no estuviera disponible.
+    const q = (s) => s.replace(/'/g, "''");
+    r = spawnSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -Path '${q(archive)}' -DestinationPath '${q(dest)}' -Force`], { encoding: 'utf8' });
+  }
   if (r.status !== 0) {
-    throw new Error(`No se pudo extraer ${archive} con ${cmd}: ${r.error?.message ?? r.stderr ?? 'error desconocido'}`);
+    throw new Error(`No se pudo extraer ${archive}: ${r.error?.message ?? r.stderr ?? 'error desconocido'}`);
   }
 }
 
