@@ -9,7 +9,7 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, MatchResult, OrderType, ProjectileVisual, SoulLinkState, SpellSource, StatusKind, TeamId, TelegraphZone, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, MatchResult, OrderType, ProjectileVisual, SoulLinkState, SpellSource, StatusKind, TeamId, TelegraphZone, UnitState, Vec2 } from './types';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
 import { arr, clampLen, clampNum, dist, dist2, len, norm, num, sub, add, scale, hashString } from './util';
@@ -193,7 +193,7 @@ export class World {
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
       foodSource: food ? consumableSource(food.id, 'food') : null, passives: load.passives, listeners: [],
       statuses: [], casting: null, damageLog: [], healLog: [], spellCharges: {},
-      statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0 },
+      statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
     };
   }
 
@@ -427,6 +427,19 @@ export class World {
     return Math.max(0, base * (1 - pen));
   }
 
+  /** Devuelve (creando si hace falta) el acumulador de estadísticas de una habilidad para una unidad. */
+  private abilityStat(unit: UnitState, spellId: string, name: string): AbilityStatTotals {
+    const key = spellId || 'name:' + (name || 'Otros');
+    let rec = unit.statsTotals.bySpell[key];
+    if (!rec) {
+      rec = { spellId: spellId || key, name: name || 'Otros', damage: 0, healing: 0, casts: 0, hits: 0 };
+      unit.statsTotals.bySpell[key] = rec;
+    } else if (name && (!rec.name || rec.name === rec.spellId)) {
+      rec.name = name;
+    }
+    return rec;
+  }
+
   dealDamage(attacker: UnitState | null, target: UnitState, rawAmount: number, dtype: 'physical' | 'magic' | 'true', opts: { spellId?: string; spellName?: string; isAuto?: boolean; isDot?: boolean; isReflect?: boolean; ignoreResilience?: boolean; isLink?: boolean } = {}): number {
     if (!target.alive || !Number.isFinite(rawAmount) || rawAmount <= 0) return 0;
     if (this.isInvincible(target)) return 0;
@@ -473,6 +486,13 @@ export class World {
     const dealt = dmg - Math.max(0, remaining - hpLoss);
     if (attacker) attacker.statsTotals.damageDealt += dealt;
     target.statsTotals.damageTaken += dealt;
+    if (attacker && dealt > 0) {
+      const statId = opts.isAuto ? 'AUTO' : (opts.spellId ?? '');
+      const statName = opts.isAuto ? 'Ataque básico' : (opts.spellName ?? (opts.isReflect ? 'Reflejo' : 'Otros'));
+      const stat = this.abilityStat(attacker, statId, statName);
+      stat.damage += dealt;
+      stat.hits += 1;
+    }
     if (dealt > 0 && !opts.isDot) {
       const dmgColor = dtype === 'magic' ? '#9fcbff' : dtype === 'physical' ? '#ffe0b0' : '#ffffff';
       this.floatingText(target.pos, String(Math.round(dealt)), dmgColor);
@@ -665,6 +685,9 @@ export class World {
     if (actual > 0) {
       target.hp += actual;
       healer.statsTotals.healingDone += actual;
+      const healStat = this.abilityStat(healer, opts.spellId ?? '', opts.spellName && opts.spellName !== ' ' ? opts.spellName : 'Curación');
+      healStat.healing += actual;
+      healStat.hits += 1;
       this.floatingText(target.pos, '+' + Math.round(actual), '#8ef0b0');
       if (actual >= 15 && Math.abs(target.pos.x - healer.pos.x) + Math.abs(target.pos.y - healer.pos.y) < 30) {
         this.oval('burst', target.pos, 0.45, { radius: 0.9, color: '#6fe39a' });
@@ -1115,6 +1138,7 @@ export class World {
   }
 
   beginSpell(caster: UnitState, abilityKey: AbilityKey | undefined, source: SpellSource, sp: RawSpell, targetUnit: UnitState | undefined, targetPos: Vec2, dir: Vec2, opts: { free?: boolean } = {}): void {
+    this.abilityStat(caster, sp.uniquename, sp.name.es).casts += 1;
     const tk = targetKind(sp);
     const ctx: ExecCtx = {
       caster, source, rootSpellId: sp.uniquename, rootName: sp.name.es, targetUnit, targetPos, dir, depth: 0, abilityKey,
@@ -1202,9 +1226,10 @@ export class World {
       this.oval('ring', caster.pos, 0.35, { radius: 1.1, color: this.teamColor(caster.team) });
     }
     if (sp.projectile) {
+      const pKind = this.projectileKindFor(sp, caster);
       const proj: ProjectileVisual = {
         id: this.nextVisual++, from: { ...caster.pos }, to: { ...(targetUnit?.pos ?? targetPos) }, t: 0,
-        speed: 1 / Math.max(0.05, num(sp.hitdelay, 0.15)), kind: 'physical', sourceTeam: caster.team,
+        speed: 1 / Math.max(0.05, num(sp.hitdelay, 0.15)), kind: pKind, sourceTeam: caster.team,
         targetUnitId: targetUnit?.id, color: this.teamColor(caster.team),
       };
       this.projectiles.push(proj);
@@ -1839,8 +1864,8 @@ export class World {
         return s.kind === (negative ? 'dot' : 'hot') && s.spellId === statusSpellId && s.sourceUnitId === caster.id;
       });
       const spec = negative
-        ? { dtype, amount: raw * damageFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceTeam: caster.team, sourceUnitId: caster.id, sourceSpellName: ctx.rootName }
-        : { amount: raw * healingFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceUnitId: caster.id, sourceSpellName: ctx.rootName };
+        ? { dtype, amount: raw * damageFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceTeam: caster.team, sourceUnitId: caster.id, sourceSpellName: ctx.rootName, sourceSpellId: ctx.rootSpellId }
+        : { amount: raw * healingFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceUnitId: caster.id, sourceSpellName: ctx.rootName, sourceSpellId: ctx.rootSpellId };
       if (existing) {
         if (negative) existing.dot = spec as any; else existing.hot = spec as any;
         existing.remaining = totalDur; existing.duration = totalDur;
@@ -2239,7 +2264,7 @@ export class World {
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),
       order: 'idle', moveTarget: null, attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0,
       abilities: abilities as any, foodSource: null, passives: [], listeners: [], statuses: [], casting: null, damageLog: [], healLog: [],
-      spellCharges: {}, statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0 },
+      spellCharges: {}, statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
     };
   }
 
@@ -2281,7 +2306,7 @@ export class World {
       if (st.kind === 'dot' && st.dot && unit.alive) {
         while (st.dot.remainingTicks > 0 && this.time + 1e-6 >= st.dot.nextTick) {
           const attacker = attackerFor(st.dot.sourceUnitId);
-          this.dealDamage(attacker, unit, st.dot.amount, st.dot.dtype, { spellName: st.dot.sourceSpellName, isDot: true });
+          this.dealDamage(attacker, unit, st.dot.amount, st.dot.dtype, { spellId: st.dot.sourceSpellId, spellName: st.dot.sourceSpellName, isDot: true });
           st.dot.remainingTicks -= 1;
           st.dot.nextTick += st.dot.interval;
           if (!unit.alive) break;
@@ -2289,7 +2314,7 @@ export class World {
       } else if (st.kind === 'hot' && st.hot && unit.alive) {
         while (st.hot.remainingTicks > 0 && this.time + 1e-6 >= st.hot.nextTick) {
           const healer = attackerFor(st.hot.sourceUnitId);
-          if (healer) this.healUnit(healer, unit, st.hot.amount, { spellName: st.spellName, isAbility: true });
+          if (healer) this.healUnit(healer, unit, st.hot.amount, { spellId: st.hot.sourceSpellId, spellName: st.hot.sourceSpellName || st.spellName, isAbility: true });
           st.hot.remainingTicks -= 1;
           st.hot.nextTick += st.hot.interval;
           if (!unit.alive) break;
@@ -2516,6 +2541,21 @@ export class World {
     }
   }
 
+  /** Elige un tipo visual de proyectil según el nombre/escuela del hechizo (no afecta a la simulación). */
+  private projectileKindFor(sp: RawSpell, caster: UnitState): ProjectileVisual['kind'] {
+    const txt = [sp.name?.en ?? '', sp.uniquename ?? '', items.weapons[caster.build.weapon]?.names?.en ?? ''].join(' ').toLowerCase();
+    if (/fire|flame|ignite|inferno|magma|burn|meteor/.test(txt)) return 'fire';
+    if (/frost|ice|frozen|snow|blizzard|cold|glacial/.test(txt)) return 'frost';
+    if (/holy|divine|smite|sacred|judic|celestial|radiance|resurrect/.test(txt)) return 'holy';
+    if (/nature|thorn|root|leaf|entangl|rejuven|wild|spirit/.test(txt)) return 'nature';
+    if (/arcane|void|orb|time|mimic|spatial|enigma/.test(txt)) return 'arcane';
+    if (/curse|death|demon|shadow|hellfire|soul|morg/.test(txt)) return 'magic';
+    if (caster.stats.attackType === 'magic') return 'magic';
+    const branch = items.weapons[caster.build.weapon]?.branch ?? '';
+    if (branch === 'bow' || branch === 'crossbow') return 'arrow';
+    return 'physical';
+  }
+
   private performAutoAttack(unit: UnitState, target: UnitState): void {
     const dtype = unit.stats.attackType === 'magic' ? 'magic' : 'physical';
     const amount = unit.stats.attackDamage;
@@ -2671,6 +2711,34 @@ export class World {
       damageTaken: Math.round(u.statsTotals.damageTaken), kills: u.statsTotals.kills, alive: u.alive,
       hp: Math.round(u.hp), maxHp: Math.round(this.effectiveMaxHealth(u)),
     }));
+  }
+
+  /**
+   * Resumen en vivo de la batalla por jugador: daño, curación, daño recibido,
+   * DPS/HPS/DTPS (sobre el tiempo de combate transcurrido), bajas, CC aplicado
+   * y desglose por habilidad (daño/curación, lanzamientos e impactos).
+   */
+  battleSummary(): BattleSummaryRow[] {
+    const elapsed = Math.max(1, this.result?.duration ?? this.time);
+    return this.units.map((u) => {
+      const damage = Math.round(u.statsTotals.damageDealt);
+      const healing = Math.round(u.statsTotals.healingDone);
+      const damageTaken = Math.round(u.statsTotals.damageTaken);
+      const abilities: AbilityStatTotals[] = Object.values(u.statsTotals.bySpell)
+        .map((a) => ({
+          spellId: a.spellId, name: a.name, damage: Math.round(a.damage), healing: Math.round(a.healing), casts: a.casts, hits: a.hits,
+        }))
+        .filter((a) => a.damage > 0 || a.healing > 0 || a.casts > 0)
+        .sort((a, b) => (b.damage + b.healing) - (a.damage + a.healing) || b.casts - a.casts || a.name.localeCompare(b.name));
+      return {
+        unitId: u.id, team: u.team, name: u.displayName, weapon: u.build.weapon, isBoss: !!u.isBoss,
+        alive: u.alive, hp: Math.round(u.hp), maxHp: Math.round(this.effectiveMaxHealth(u)),
+        damage, healing, damageTaken, kills: u.statsTotals.kills,
+        ccSeconds: Math.round(u.statsTotals.ccAppliedSeconds * 10) / 10,
+        dps: damage / elapsed, hps: healing / elapsed, dtps: damageTaken / elapsed,
+        abilities,
+      };
+    });
   }
 }
 

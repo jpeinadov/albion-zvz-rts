@@ -17,13 +17,17 @@ export interface BattleView {
   isoYaw: number;
   /** Factor de zoom respecto al encaje automático del mapa. */
   zoom: number;
+  /** Desplazamiento de la cámara respecto al centro del mapa, en metros de mundo. */
+  panX: number;
+  panY: number;
 }
 
-export const DEFAULT_BATTLE_VIEW: BattleView = { mode: 'top', isoYaw: 45, zoom: 1 };
+export const DEFAULT_BATTLE_VIEW: BattleView = { mode: 'top', isoYaw: 45, zoom: 1, panX: 0, panY: 0 };
 export const ISO_ELEVATION_DEG = 36;
-export const MIN_ZOOM = 0.65;
-export const MAX_ZOOM = 1.7;
-export const ZOOM_STEP = 1.15;
+export const MIN_ZOOM = 0.45;
+export const MAX_ZOOM = 3.5;
+export const ZOOM_STEP = 1.2;
+export const WHEEL_ZOOM_SPEED = 0.0015;
 export const ROTATE_STEP_DEG = 45;
 
 export interface Point {
@@ -39,6 +43,17 @@ export function normalizeYaw(deg: number): number {
 export function clampZoom(z: number): number {
   const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
   return Math.round(clamped * 100) / 100;
+}
+
+/** Mantiene el foco de la cámara dentro del mapa (para que no se pueda perder). */
+export function clampPan(view: BattleView, mapW: number, mapH: number): BattleView {
+  const focusX = Math.max(0, Math.min(mapW, mapW / 2 + (view.panX || 0)));
+  const focusY = Math.max(0, Math.min(mapH, mapH / 2 + (view.panY || 0)));
+  return { ...view, panX: focusX - mapW / 2, panY: focusY - mapH / 2 };
+}
+
+export function panViewBy(view: BattleView, dx: number, dy: number, mapW: number, mapH: number): BattleView {
+  return clampPan({ ...view, panX: (view.panX || 0) + dx, panY: (view.panY || 0) + dy }, mapW, mapH);
 }
 
 export interface Projection {
@@ -57,6 +72,8 @@ export interface Projection {
   centerY: number;
   mapCX: number;
   mapCY: number;
+  focusX: number;
+  focusY: number;
   /** Proyecta un punto del mundo (x, y) a `z` metros de altura. */
   project: (x: number, y: number, z?: number) => Point;
   /** Inversa sobre el plano del suelo (z = 0): de píxeles de dispositivo a mundo. */
@@ -123,13 +140,18 @@ export function buildProjection(
   const centerX = cw / 2 - ((minX + maxX) / 2) * scale;
   const centerY = ch / 2 - ((minY + maxY) / 2) * scale + (liftReserve * scale) / 2;
 
-  // Matriz afín del plano del suelo: [a c e; b d f].
+  // Foco actual de la cámara (centro del mapa + desplazamiento), acotado al mapa.
+  const focusX = Math.max(0, Math.min(mapW, mapCX + (view.panX || 0)));
+  const focusY = Math.max(0, Math.min(mapH, mapCY + (view.panY || 0)));
+
+  // Matriz afín del plano del suelo: [a c e; b d f]. El foco se coloca en el
+  // centro de encaje (centerX/centerY) y el mapa se desplaza respecto a él.
   const a = cosYaw * scale;
   const b = sinYaw * scale * sinElev;
   const c = -sinYaw * scale;
   const d = cosYaw * scale * sinElev;
-  const e = centerX - mapCX * a - mapCY * c;
-  const f = centerY - mapCX * b - mapCY * d;
+  const e = centerX - focusX * a - focusY * c;
+  const f = centerY - focusX * b - focusY * d;
   const det = a * d - b * c;
   const heightScale = scale * cosElev;
 
@@ -157,6 +179,8 @@ export function buildProjection(
     centerY,
     mapCX,
     mapCY,
+    focusX,
+    focusY,
     project,
     toWorld,
     applyGround: (ctx: CanvasRenderingContext2D) => {
@@ -165,6 +189,35 @@ export function buildProjection(
     lift: (z: number) => z * heightScale,
     px: (meters: number) => meters * scale,
     meters: (devicePx: number) => devicePx / scale,
-    depth: (x: number, y: number) => (x - mapCX) * sinYaw + (y - mapCY) * cosYaw,
+    depth: (x: number, y: number) => (x - focusX) * sinYaw + (y - focusY) * cosYaw,
   };
+}
+
+/**
+ * Cambia el zoom manteniendo fijo el punto del mapa que hay bajo el cursor
+ * (`sx`, `sy` en píxeles de dispositivo). Ajusta el pan para conseguirlo.
+ */
+export function zoomViewAt(
+  view: BattleView,
+  mapW: number,
+  mapH: number,
+  nextZoom: number,
+  sx: number,
+  sy: number,
+  cw: number,
+  ch: number,
+  dpr = 1,
+): BattleView {
+  const zoom = clampZoom(nextZoom);
+  if (Math.abs(zoom - view.zoom) < 1e-4) return clampPan(view, mapW, mapH);
+  const oldProj = buildProjection(view, mapW, mapH, cw, ch, dpr);
+  const w = oldProj.toWorld(sx, sy);
+  const trial: BattleView = { ...view, zoom };
+  const newProj = buildProjection(trial, mapW, mapH, cw, ch, dpr);
+  const cursorWorldNew = newProj.toWorld(sx, sy);
+  return clampPan({
+    ...trial,
+    panX: (view.panX || 0) + (w.x - cursorWorldNew.x),
+    panY: (view.panY || 0) + (w.y - cursorWorldNew.y),
+  }, mapW, mapH);
 }

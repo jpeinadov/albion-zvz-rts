@@ -10,14 +10,16 @@ Simulador táctico RTS de batallas ZvZ de **Albion Online** para **5v5, 10v10 y 
 - **Tiempos fieles al cliente**: enfriamiento = `@recastdelay` (0 significa sin enfriamiento: Fire Bolt, Ice Shard, Proyectil inestable, Imitar…), casteo = `@castingtime` (con reducción de casteo) y canalización = `initial + (pulsos − 1) × intervalo` (p. ej. Rayo de hielo 10 × 0,3 s = 2,7 s; Lluvia de flechas 1,5 s; Temblor sísmico 1,6 s; Artillería de fuego 1,5 s de casteo + 3,0 s de canal). Los pulsos respetan `IfChannelTick`, áreas ligadas a la canalización y `hitdelay` de cada ráfaga.
 - **Zonas de aviso (telegráfico)**: las habilidades de área de los equipos enemigos marcan su zona de efecto/daño (círculo, cono o línea) y solo la resuelven al impactar, dando tiempo a moverse fuera. En PvE se marcan las del equipo enemigo; en PvP las de ambos bandos.
 - **Iconos**: objetos desde la API oficial de render de Albion Online; habilidades desde la API oficial de hechizos (`/v1/spell/…`) con respaldo en All Things Albion y en el icono del objeto (p. ej. pociones), y fallback local de iniciales.
-- **Vista de batalla 2.5D**: selector **Cenital / Isométrico** en la barra superior, rotación de cámara (botones de 45°, `Alt`+arrastrar o botón central) y zoom (rueda del ratón o botones). Áreas de suelo, zonas de aviso, líneas de rango y clics se proyectan sobre el terreno, y las unidades y obstáculos se dibujan con volumen vertical ordenado por profundidad.
+- **Vista de batalla 2.5D**: selector **Cenital / Isométrico** en la barra superior, rotación de cámara (botones de 45° o `Alt`+arrastrar), **desplazamiento libre por todo el mapa** (arrastrar con botón derecho o central) y **zoom libre 45 %–350 %** con rueda del ratón centrado en el cursor o botones. Áreas de suelo, zonas de aviso, líneas de rango y clics se proyectan sobre el terreno, y las unidades y obstáculos se dibujan con volumen vertical ordenado por profundidad.
+- **Gráficos y efectos procedurales**: terreno con grano, hierba animada, círculo rúnico y luciérnagas; fichas de unidad con bisel metálico, cuerpo isométrico con capa, tabardo, hombreras y gemas de clase, animaciones de caminar/atacar/impacto, auras de escudo/CC/casteo, proyectiles estilizados por tipo (flecha, fuego, escarcha, sagrado, naturaleza, arcano), explosiones con ondas y chispas, curas con motas y textos flotantes con «pop». Todo generado en canvas, sin assets externos.
+- **Resumen de batalla en vivo y panel lateral ocultable**: panel derecho con totales por equipo y por jugador (daño, DPS, curación, HPS, daño recibido, DTPS, bajas, CC aplicado y desglose por habilidad con iconos, lanzamientos e impactos). El botón **Resumen** de la barra superior (o el botón del panel) oculta/muestra todo el panel lateral para ampliar el campo de batalla.
 - Interfaz RTS en tiempo real: selección múltiple, **grupos de control**, **feedback visual de órdenes**, órdenes de movimiento/ataque/ataque-movimiento, habilidades Q/W/E/R/D/F/1, canalizaciones, pausa y velocidad 2× en modo local.
 - Dos ritmos: **tiempo real** (pausa y 2× en local) y **por turnos WEGO** (ambos bandos planifican y se resuelven 2,0 s por turno).
 - **Calidad de vida**: biblioteca local para guardar/cargar equipos y builds, **comparador A/B** con IA, **replays deterministas** con importación/descarga y exportación de resultados en CSV.
 - **Pruebas automáticas de batallas y balance**: botón «Pruebas automáticas» en la app y programa de consola (`npm run sim`, `sim:quick`, `sim:check`, `sim:full`) que ejecuta baterías IA vs IA (PvP 5v5/10v10/20v20, jefes en 1vBoss/5vBoss/10vBoss/20vBoss y rondas por turnos) y reporta victorias, métricas y anomalías (ver [`docs/BALANCE.md`](docs/BALANCE.md)).
 - **Manual de instrucciones** dentro de la app (9 secciones) y en [`docs/MANUAL.md`](docs/MANUAL.md), además de una **batalla de ejemplo** guiada contra IA fácil.
 - Dos modos de juego: **vs IA** (editas ambos equipos) y **PvP online** por salas privadas con código y simulación determinista lockstep, en tiempo real o por turnos.
-- 96 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
+- 100 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
 
 > Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.
 
@@ -73,7 +75,7 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket en el mismo 
 | `npm run data:build` | Compila el dataset T7 (`data/generated/albion.json`: objetos, jefes, transformaciones y hechizos) y el informe de soporte |
 | `npm run data:update` | `data:sync` + `data:build` |
 | `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (incluidos jefes, iconos locales y cambiaformas) |
-| `npm test` | 96 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, QoL y batería de balance) |
+| `npm test` | 100 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen DPS/HPS/DTPS y habilidades, QoL y batería de balance) |
 | `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Pruebas automáticas de batallas y balance por consola (ver [`docs/BALANCE.md`](docs/BALANCE.md)) |
 | `npm run validate` | `data:check` + typecheck + tests + build |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets (Windows x64, Linux x64, macOS arm64/x64) en `release/` con runtime Node incluido |
@@ -131,8 +133,10 @@ En la portada pulsa **Batalla de ejemplo** y elige **Tiempo real** o **Por turno
 | `1` | Poción |
 | `Ctrl`/`⌘` + `1…6` | Guardar la selección en un grupo de control |
 | `Mayús`/`Alt` + `1…6` | Seleccionar el grupo de control 1–6 |
-| Rueda del ratón sobre el campo | Acercar / alejar la cámara (0,65×–1,7×) |
-| `Alt` + arrastrar / botón central | Girar la cámara en vista isométrica |
+| Rueda del ratón sobre el campo | Zoom libre de la cámara (45 %–350 %), manteniendo el punto bajo el cursor |
+| Arrastrar con botón derecho o botón central | Mover la cámara por cualquier parte del mapa (un clic derecho sin arrastre sigue siendo orden) |
+| `Alt` + arrastrar | Girar la cámara en vista isométrica (arrastre horizontal continuo) |
+| Botón **Resumen** (barra superior) | Mostrar u ocultar el panel lateral de resumen de batalla |
 | `Espacio` | Pausa (solo tiempo real vs IA) |
 | `Enter` | Finalizar turno (modo por turnos) |
 | `Esc` | Cancelar apuntado |
@@ -206,7 +210,7 @@ server/             relay WebSocket + servidor estático de producción (--serve
 src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones)
 src/engine/         núcleo determinista: stats, builds, presets, spellmath, world, ai, bossai, bosses, balance, storage, compare, maps
 src/net/            NetClient (salas) y LockstepSession
-src/ui/             MainMenu, TeamBuilder, BuildEditor, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, camera (proyección 2.5D), ResultPanel, ManualModal
+src/ui/             MainMenu, TeamBuilder, BuildEditor, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, BattleSummaryPanel, camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
 tests/              builds, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, qol, balance (vitest)
 ```
 

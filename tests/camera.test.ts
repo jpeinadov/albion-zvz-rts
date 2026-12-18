@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildProjection, clampZoom, DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, normalizeYaw,
-  type BattleView,
+  buildProjection, clampPan, clampZoom, DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, normalizeYaw,
+  zoomViewAt, type BattleView,
 } from '../src/ui/camera';
 
 const W = 38, H = 26, CW = 1200, CH = 800;
+
+function iso(isoYaw: number, zoom = 1, panX = 0, panY = 0): BattleView {
+  return { mode: 'iso', isoYaw, zoom, panX, panY };
+}
 
 function close(a: number, b: number, eps = 1e-6) {
   expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -29,8 +33,7 @@ describe('cámara de batalla: proyección cenital e isométrica', () => {
   });
 
   it('la vista isométrica comprime el eje de profundidad, levanta las alturas y respeta el encaje', () => {
-    const view: BattleView = { mode: 'iso', isoYaw: 45, zoom: 1 };
-    const p = buildProjection(view, W, H, CW, CH, 1);
+    const p = buildProjection(iso(45), W, H, CW, CH, 1);
     expect(p.mode).toBe('iso');
     expect(p.cosElev).toBeGreaterThan(0.5);
     expect(p.lift(2)).toBeGreaterThan(0);
@@ -53,22 +56,24 @@ describe('cámara de batalla: proyección cenital e isométrica', () => {
     expect(Math.abs(center.y - CH / 2)).toBeLessThan(80);
   });
 
-  it('project y toWorld son inversas sobre el plano del suelo con giro y zoom', () => {
+  it('project y toWorld son inversas sobre el plano del suelo con giro, zoom y pan', () => {
     for (const yaw of [0, 17, 45, 135, 287]) {
-      for (const zoom of [MIN_ZOOM, 1, 1.5]) {
-        const p = buildProjection({ mode: 'iso', isoYaw: yaw, zoom }, W, H, CW, CH, 2);
-        for (const [x, y] of [[0, 0], [W, H], [12.5, 7.25], [22, 14], [5, 20]] as const) {
-          const s = p.project(x, y);
-          const w = p.toWorld(s.x, s.y);
-          close(w.x, x, 1e-6);
-          close(w.y, y, 1e-6);
+      for (const zoom of [MIN_ZOOM, 1, 1.5, MAX_ZOOM]) {
+        for (const [panX, panY] of [[0, 0], [5, -4], [-8, 6]] as const) {
+          const p = buildProjection(iso(yaw, zoom, panX, panY), W, H, CW, CH, 2);
+          for (const [x, y] of [[0, 0], [W, H], [12.5, 7.25], [22, 14], [5, 20]] as const) {
+            const s = p.project(x, y);
+            const w = p.toWorld(s.x, s.y);
+            close(w.x, x, 1e-6);
+            close(w.y, y, 1e-6);
+          }
         }
       }
     }
   });
 
   it('applyGround coincide con project para puntos del suelo', () => {
-    const p = buildProjection({ mode: 'iso', isoYaw: 63, zoom: 1.2 }, W, H, CW, CH, 2);
+    const p = buildProjection(iso(63, 1.2, 4, -3), W, H, CW, CH, 2);
     const pts = [[0, 0], [W, 0], [W, H], [0, H], [10, 22]];
     const flat = {
       transform(a: number, b: number, c: number, d: number, e: number, f: number) {
@@ -85,12 +90,44 @@ describe('cámara de batalla: proyección cenital e isométrica', () => {
   });
 
   it('la profundidad ordena de atrás hacia delante según la cámara', () => {
-    const p = buildProjection({ mode: 'iso', isoYaw: 45, zoom: 1 }, W, H, CW, CH, 1);
+    const p = buildProjection(iso(45), W, H, CW, CH, 1);
     // Con yaw 45°, (1,1) es más profundo que (0,0); con yaw 0 manda la y.
     expect(p.depth(30, 20)).toBeGreaterThan(p.depth(10, 5));
     const top = buildProjection(DEFAULT_BATTLE_VIEW, W, H, CW, CH, 1);
     expect(top.depth(10, 20)).toBeGreaterThan(top.depth(30, 5));
     expect(top.depth(10, 20)).toBeCloseTo(20 - H / 2, 6);
+  });
+
+  it('el pan mueve el foco de la cámara y se limita al mapa', () => {
+    const base = buildProjection(DEFAULT_BATTLE_VIEW, W, H, CW, CH, 1);
+    const panned = buildProjection({ ...DEFAULT_BATTLE_VIEW, panX: 6, panY: -4 }, W, H, CW, CH, 1);
+    // Desplazar el foco 6 m a la derecha mueve el mapa 6*escala a la izquierda.
+    const c0 = base.project(W / 2, H / 2);
+    const c1 = panned.project(W / 2, H / 2);
+    close(c1.x - c0.x, -6 * base.scale);
+    close(c1.y - c0.y, 4 * base.scale);
+    // El foco se mantiene dentro del mapa.
+    const clamped = clampPan({ ...DEFAULT_BATTLE_VIEW, panX: 999, panY: -999 }, W, H);
+    close(clamped.panX, W / 2);
+    close(clamped.panY, -H / 2);
+    const outOfBounds = buildProjection({ ...DEFAULT_BATTLE_VIEW, panX: 999, panY: 0 }, W, H, CW, CH, 1);
+    close(outOfBounds.focusX, W, 1e-6);
+  });
+
+  it('el zoom hacia el cursor mantiene el punto del mapa bajo el ratón', () => {
+    const view = iso(45, 1, 3, -2);
+    const sx = CW * 0.7, sy = CH * 0.65;
+    const before = buildProjection(view, W, H, CW, CH, 1);
+    const w0 = before.toWorld(sx, sy);
+    const zoomed = zoomViewAt(view, W, H, 2.2, sx, sy, CW, CH, 1);
+    const after = buildProjection(zoomed, W, H, CW, CH, 1);
+    const w1 = after.toWorld(sx, sy);
+    close(w1.x, w0.x, 1e-6);
+    close(w1.y, w0.y, 1e-6);
+    expect(zoomed.zoom).toBe(2.2);
+    // El zoom se limita al rango permitido.
+    expect(zoomViewAt(view, W, H, 99, sx, sy, CW, CH, 1).zoom).toBe(MAX_ZOOM);
+    expect(zoomViewAt(view, W, H, 0.01, sx, sy, CW, CH, 1).zoom).toBe(MIN_ZOOM);
   });
 
   it('normaliza el giro y limita el zoom', () => {

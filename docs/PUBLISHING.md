@@ -61,7 +61,7 @@ El token `GITHUB_TOKEN` que proporciona Actions es suficiente; el workflow decla
 
 | Workflow | Cuándo se ejecuta | Qué hace |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 96 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
+| `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 100 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
 | `.github/workflows/release.yml` | Push de tags `v*` o lanzamiento manual (`workflow_dispatch`) | Matriz de empaquetado por sistema/arquitectura + publicación de GitHub Release con checksums |
 | `.github/workflows/pages.yml` | Push a `main` o lanzamiento manual (`workflow_dispatch`) | Validación + tests, build estático (`VITE_BASE=./`, `VITE_STATIC_DEMO=1`) y despliegue en GitHub Pages (demo sin PvP online) |
 
@@ -187,7 +187,7 @@ certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archi
 
 ```bash
 npm ci
-npm run validate        # data:check + typecheck + 96 tests + build
+npm run validate        # data:check + typecheck + 100 tests + build
 npm run sim:check       # 21 batallas, 0 errores, 0 avisos
 npm run release:local   # empaqueta el target anfitrión en release/
 # Opcionales, requieren Chrome real y servidor de producción en :8877:

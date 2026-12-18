@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 96 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, QoL y batería de balance |
+| `npm test` | 100 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -114,7 +114,8 @@ Los puntos de color junto a las habilidades indican fidelidad: verde = Fiel, ám
 - Línea discontinua blanca: destino de las unidades seleccionadas.
 - Líneas y aros dorados o rojizos: órdenes preparadas en modo por turnos.
 - Círculo claro alrededor de las unidades seleccionadas.
-- **Vista isométrica**: el terreno se inclina y se comprime en profundidad; las unidades y obstáculos muestran volumen vertical (cuerpo/capitel/peñasco) y se ordenan por profundidad, mientras que las sombras, áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el plano del suelo. Las fichas de unidad siguen siendo seleccionables con clic o caja de selección en pantalla. La cámara se gira con los botones 45° o con `Alt`+arrastrar/botón central, y se acerca con la rueda del ratón o los botones de zoom.
+- **Vista isométrica**: el terreno se inclina y se comprime en profundidad; las unidades y obstáculos muestran volumen vertical y se ordenan por profundidad, mientras que las sombras, áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el plano del suelo. Las fichas de unidad siguen siendo seleccionables con clic o caja de selección en pantalla. La cámara se gira con los botones 45° o con `Alt`+arrastrar, se **desplaza libremente por el mapa** arrastrando con el botón derecho o central, y se acerca/aleja con la rueda del ratón (hacia el punto bajo el cursor) o los botones de zoom (45 %–350 %). El botón de enfocar restablece centro, giro y zoom.
+- **Resumen de batalla lateral (ocultable)**: en el panel derecho se muestra un resumen en vivo por equipo y por jugador con **daño**, **DPS** (daño / tiempo de combate), **curación**, **HPS** (curación / tiempo de combate), **daño recibido**, **DTPS** (daño recibido / tiempo de combate), bajas y CC aplicado. Al hacer clic en un jugador se despliega su desglose por habilidad (icono, daño/curación, lanzamientos e impactos); las barras e importes se actualizan durante la batalla. El botón **Resumen** de la barra superior oculta o muestra todo el panel lateral para ganar espacio de campo.
 
 ### Paneles
 
@@ -150,8 +151,10 @@ Al pulsar una habilidad que requiere objetivo, la barra de estado indica el tipo
 | `Espacio` | Pausa / reanudar en tiempo real local (también durante la reproducción de un replay). |
 | `Enter` | Por turnos: finalizar la planificación y resolver el turno (o esperar al rival en online). |
 | `Esc` | Cancelar apuntado. |
-| Rueda del ratón sobre el campo | Acercar / alejar la cámara (0,65×–1,7×). |
-| `Alt` + arrastrar o botón central | Girar la cámara en vista isométrica (arrastre horizontal continuo). |
+| Rueda del ratón sobre el campo | Zoom libre de la cámara (45 %–350 %), manteniendo el punto bajo el cursor. |
+| Arrastrar con botón derecho o botón central | Mover la cámara por cualquier parte del mapa (un clic derecho sin arrastre sigue siendo orden). |
+| `Alt` + arrastrar | Girar la cámara en vista isométrica (arrastre horizontal continuo). |
+| Botón **Resumen** (barra superior) | Ocultar o mostrar el panel lateral de resumen de batalla. |
 
 Las órdenes se aplican a todas las unidades seleccionadas. Las que no tengan la habilidad, estén en enfriamiento, sin energía o no puedan actuar simplemente la ignoran.
 

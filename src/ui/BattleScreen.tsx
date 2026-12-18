@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataset, items, spellName, spells } from '../data';
-import { BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Zap, ZoomIn, ZoomOut } from 'lucide-react';
+import { BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, PanelRightClose, PanelRightOpen, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Zap, ZoomIn, ZoomOut } from 'lucide-react';
 import { AIController } from '../engine/ai';
 import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
@@ -9,6 +9,7 @@ import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
 import { BattleCanvas, type AimState } from './BattleCanvas';
+import { BattleSummaryPanel } from './BattleSummaryPanel';
 import { assetUrl } from './assetUrl';
 import { DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, ROTATE_STEP_DEG, ZOOM_STEP, clampZoom, normalizeYaw, type BattleView } from './camera';
 import { ItemIcon, SpellIcon, SupportBadge } from './icons';
@@ -129,6 +130,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const [hoveredAbility, setHoveredAbility] = useState<AbilityKey | null>(null);
   const [hoverUnitId, setHoverUnitId] = useState<string | null>(null);
   const [view, setView] = useState<BattleView>(DEFAULT_BATTLE_VIEW);
+  const [sideOpen, setSideOpen] = useState(true);
   const [orderFeedback, setOrderFeedback] = useState<{ id: number; text: string } | null>(null);
   const [groupsVersion, setGroupsVersion] = useState(0);
   const controlGroupsRef = useRef<Record<number, string[]>>({});
@@ -534,21 +536,23 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           <TeamBar team="red" label="Rojo" alive={teamStats[1].alive} total={rosterB.length} hp={teamStats[1].hp} maxHp={teamStats[1].maxHp} myTeam={localTeam === 1} />
         </div>
         <div className="bt-controls">
+          <button type="button" className={'btn tiny ghost side-toggle' + (sideOpen ? ' active' : '')} onClick={() => setSideOpen((v) => !v)} title={sideOpen ? 'Ocultar el panel lateral de resumen de batalla' : 'Mostrar el panel lateral de resumen de batalla'} aria-pressed={sideOpen} aria-label={sideOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'}>
+            {sideOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}<span className="side-toggle-label">Resumen</span>
+          </button>
           <div className="camera-controls" role="group" aria-label="Cámara de la vista de batalla">
             <button type="button" className={'btn tiny ghost' + (view.mode === 'top' ? ' active' : '')} onClick={() => setView((v) => ({ ...v, mode: 'top' }))} title="Vista cenital (2D)" aria-pressed={view.mode === 'top'}><Grid2X2 size={13} /><span className="cam-label">Cenital</span></button>
             <button type="button" className={'btn tiny ghost' + (view.mode === 'iso' ? ' active' : '')} onClick={() => setView((v) => ({ ...v, mode: 'iso', isoYaw: v.isoYaw === 0 ? 45 : v.isoYaw }))} title="Vista isométrica 2.5D con rotación de cámara" aria-pressed={view.mode === 'iso'}><Box size={13} /><span className="cam-label">Isométrico</span></button>
             {view.mode === 'iso' && (
               <>
-                <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: normalizeYaw(v.isoYaw - ROTATE_STEP_DEG) }))} title="Girar cámara 45° a la izquierda (Alt+arrastrar o botón central)" aria-label="Girar cámara a la izquierda"><RotateCcw size={13} /></button>
-                <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: normalizeYaw(v.isoYaw + ROTATE_STEP_DEG) }))} title="Girar cámara 45° a la derecha (Alt+arrastrar o botón central)" aria-label="Girar cámara a la derecha"><RotateCw size={13} /></button>
+                <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: normalizeYaw(v.isoYaw - ROTATE_STEP_DEG) }))} title="Girar cámara 45° a la izquierda (Alt+arrastrar)" aria-label="Girar cámara a la izquierda"><RotateCcw size={13} /></button>
+                <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: normalizeYaw(v.isoYaw + ROTATE_STEP_DEG) }))} title="Girar cámara 45° a la derecha (Alt+arrastrar)" aria-label="Girar cámara a la derecha"><RotateCw size={13} /></button>
                 <span className="camera-angle" title="Orientación de la cámara">{Math.round(normalizeYaw(view.isoYaw))}°</span>
               </>
             )}
             <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, zoom: clampZoom(v.zoom / ZOOM_STEP) }))} disabled={view.zoom <= MIN_ZOOM + 0.001} title="Alejar cámara (rueda del ratón)" aria-label="Alejar cámara"><ZoomOut size={13} /></button>
+            <span className="camera-angle" title="Zoom de la cámara (rueda del ratón sobre el campo)">{Math.round(view.zoom * 100)}%</span>
             <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, zoom: clampZoom(v.zoom * ZOOM_STEP) }))} disabled={view.zoom >= MAX_ZOOM - 0.001} title="Acercar cámara (rueda del ratón)" aria-label="Acercar cámara"><ZoomIn size={13} /></button>
-            {view.mode === 'iso' && (
-              <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: 45, zoom: 1 }))} title="Restablecer cámara (45° y zoom 1×)" aria-label="Restablecer cámara"><Focus size={13} /></button>
-            )}
+            <button type="button" className="btn tiny ghost cam-icon" onClick={() => setView((v) => ({ ...v, isoYaw: 45, zoom: 1, panX: 0, panY: 0 }))} title="Restablecer cámara (centrar mapa, zoom 100 % y giro 45° en isométrico)" aria-label="Restablecer cámara"><Focus size={13} /></button>
           </div>
           {!online && !isTurns && (
             <>
@@ -571,7 +575,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         </div>
       </header>
 
-      <div className="battle-main">
+      <div className={'battle-main' + (sideOpen ? '' : ' side-collapsed')}>
         <div className="battlefield-col">
           <BattleCanvas
             world={world}
@@ -649,7 +653,9 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           )}
         </div>
 
+        {sideOpen && (
         <aside className="battle-side">
+          <BattleSummaryPanel world={world} localTeam={localTeam} />
           <div className="side-section">
             <h3>Tu equipo <small>{selectedAlive.length} seleccionadas</small></h3>
             <div className="unit-list">
@@ -697,6 +703,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             )}
           </div>
         </aside>
+        )}
       </div>
 
       <footer className="battle-bottom">

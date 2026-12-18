@@ -3,6 +3,14 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [No publicado]
+
+### Añadido
+- **Gráficos y efectos procedurales (canvas 2D)**: terreno con grano, hierba animada por viento, círculo rúnico pulsante, luciérnagas y atmósfera; fichas de unidad con bisel metálico, cuerpo isométrico (capa, tabardo, hombreras, cinturón, gema de armadura e insignia de mano secundaria), animaciones de caminar/atacar/impacto, auras de escudo, aturdimiento (estrellas), ralentización, transformación y casteo/canalización; proyectiles estilizados según su tipo (flecha, fuego, escarcha, sagrado, naturaleza, arcano); explosiones con ondas y chispas, curas con motas y cruces ascendentes, enlaces de almas con haz y partículas, textos flotantes con efecto «pop» y zonas de aviso con brillo, runas y marcas radiales.
+- **Cámara libre**: desplazamiento por todo el mapa arrastrando con el botón derecho o central, zoom libre 45 %–350 % con la rueda centrada en el cursor o botones, zoom porcentual visible, restablecer cámara siempre disponible y giro de 45° / `Alt`+arrastrar en isométrico. Un clic derecho sin arrastre sigue emitiendo órdenes.
+- **Resumen de batalla lateral y ocultable**: panel derecho con el botón **Resumen** en la barra superior para ocultar/mostrar todo el panel; totales por equipo y por jugador con daño, DPS, curación, HPS, daño recibido, DTPS, bajas, CC aplicado y desglose por habilidad (icono, daño/curación, lanzamientos e impactos) al hacer clic en cada jugador. El motor registra `statsTotals.bySpell` (incluidos ataques básicos, DoT/HoT, reflejos y enlaces) y expone `World.battleSummary()` en vivo.
+- 4 tests nuevos: cámara con pan/zoom hacia el cursor (8 tests en `tests/camera.test.ts`) y resumen de batalla con atribución por habilidad y métricas por segundo (2 en `tests/summary.test.ts`); total **100 tests**.
+
 ## [0.1.0] — 2026-12-18
 
 Primera versión pública del simulador. Incluye:
@@ -21,11 +29,11 @@ Primera versión pública del simulador. Incluye:
 - Lobby vs IA y PvP online (salas privadas con código, relay WebSocket sin lógica de combate, tiempo real y turnos).
 - Editor de builds con validación, biblioteca local de equipos y builds, comparador A/B, replays deterministas con importación/exportación y exportación CSV de resultados.
 - Batalla RTS: selección múltiple y caja de selección, grupos de control (`Ctrl`/`⌘`/`Mayús` + `1…6`), órdenes de movimiento/ataque/ataque-movimiento, feedback visual de órdenes, tooltips completos, tarjeta de unidad al pasar el ratón, registro de combate y guía interactiva de ejemplo.
-- **Vista de batalla 2.5D**: selector Cenital / Isométrico, rotación de cámara (botones 45°, `Alt`+arrastrar o botón central) y zoom (rueda o botones). Proyección afín del suelo para áreas, telegráficos, líneas de rango y apuntado; unidades y obstáculos con volumen vertical y orden por profundidad.
+- **Vista de batalla 2.5D**: selector Cenital / Isométrico, rotación de cámara (botones 45°, `Alt`+arrastrar), desplazamiento libre y zoom 45 %–350 % (rueda/botones). Proyección afín del suelo para áreas, telegráficos, líneas de rango y apuntado; unidades y obstáculos con volumen vertical y orden por profundidad.
 - Iconos de objetos y hechizos desde la API oficial de render de Albion Online con respaldos locales.
 
 ### Pruebas y calidad
-- 96 tests unitarios y de simulación (fórmulas, builds, combate, determinismo, turnos, jefes, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, QoL y balance).
+- 96 tests unitarios y de simulación en la v0.1.0 (fórmulas, builds, combate, determinismo, turnos, jefes, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, QoL y balance; 100 en el estado actual sin publicar).
 - Batería automática de batallas y balance (`sim`, `sim:quick`, `sim:check`, `sim:full`) con validación estricta en CI y desde la propia app.
 - 4 pruebas E2E con Chrome real (`e2e:local`, `e2e:online`, `e2e:turns`, `e2e:features`).
 - Validación de dataset (`data:check`), typecheck de TypeScript y build de producción (`npm run validate`).

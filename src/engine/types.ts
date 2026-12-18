@@ -131,6 +131,7 @@ export interface DotSpec {
   sourceTeam: TeamId;
   sourceUnitId: string;
   sourceSpellName: string;
+  sourceSpellId?: string;
 }
 
 export interface HotSpec {
@@ -141,6 +142,7 @@ export interface HotSpec {
   nextTick: number;
   sourceUnitId: string;
   sourceSpellName: string;
+  sourceSpellId?: string;
 }
 
 export interface ActiveStatus {
@@ -305,6 +307,36 @@ export interface TelegraphZone {
   impactAt: number;
 }
 
+export interface AbilityStatTotals {
+  /** Identificador del hechizo (`AUTO` para ataque básico, `name:…` para efectos sin id). */
+  spellId: string;
+  name: string;
+  damage: number;
+  healing: number;
+  casts: number;
+  hits: number;
+}
+
+export interface BattleSummaryRow {
+  unitId: string;
+  team: TeamId;
+  name: string;
+  weapon: string;
+  isBoss: boolean;
+  alive: boolean;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  healing: number;
+  damageTaken: number;
+  kills: number;
+  ccSeconds: number;
+  dps: number;
+  hps: number;
+  dtps: number;
+  abilities: AbilityStatTotals[];
+}
+
 export interface UnitState {
   id: string;
   team: TeamId;
@@ -351,7 +383,7 @@ export interface UnitState {
   healLog: { sourceUnitId: string; at: number }[];
   /** Acumuladores de cargas pasivas */
   spellCharges: Record<string, { charges: number; updatedAt: number; max: number }>;
-  statsTotals: { damageDealt: number; damageTaken: number; healingDone: number; kills: number; ccAppliedSeconds: number };
+  statsTotals: { damageDealt: number; damageTaken: number; healingDone: number; kills: number; ccAppliedSeconds: number; bySpell: Record<string, AbilityStatTotals> };
   deathAt?: number;
 }
 
