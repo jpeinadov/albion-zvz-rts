@@ -194,7 +194,7 @@ function DataInfoModal({ onClose }: { onClose: () => void }) {
           </section>
           <section>
             <h3>Builds comunitarias</h3>
-            <p>El editor incluye 266 builds de 19 composiciones de <a className="inline-link" href="https://xescugc.github.io/albion-builds/" target="_blank" rel="noreferrer">Albion Builds · Muspelmheim</a>, adaptadas a T7.0 y validadas contra el dataset. Las sustituciones de objetos/habilidades se indican en la propia biblioteca comunitaria. Fuente y créditos originales en su página y repositorio.</p>
+            <p>La sala (botón «Plantillas Muspelmheim» de cada equipo) y el editor (botón «Comunidad») incluyen 266 builds de 19 composiciones de <a className="inline-link" href="https://xescugc.github.io/albion-builds/" target="_blank" rel="noreferrer">Albion Builds · Muspelmheim</a>, adaptadas a T7.0 y validadas contra el dataset. Desde la sala puedes cargar una composición completa en el equipo o una build en una ranura concreta. Las sustituciones de objetos/habilidades se indican en la propia biblioteca comunitaria. Fuente y créditos originales en su página y repositorio.</p>
           </section>
           <section>
             <h3>Cobertura del intérprete</h3>

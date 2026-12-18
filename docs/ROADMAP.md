@@ -50,7 +50,7 @@ Estado de partida: **v0.5.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 - [x] Dos mapas nuevos (Garganta de Cristal y Calzada de Ceniza) con cuellos de botella y cobertura, validados contra obstáculos y zonas.
 - [x] Modos de objetivo: **Captura de puntos** (zonas disputadas, captura de 2,5 s, 2 puntos/s por zona, meta 150) y **Reliquia** (recoger, llevar a base, soltar al morir, reaparecer, meta 3); terminan por puntuación o eliminación y aparecen en HUD, resultado, replay y CSV.
 - [x] Jefes con dos transiciones de fase observables (70 % y 35 %): nombre propio, refuerzo acumulativo de daño/poder/velocidad/enfriamientos, escudo, evento de timeline/log y menor intervalo de decisión de la IA para telegraphs encadenados; 1vBoss/5vBoss/20vBoss siguen terminando sin errores.
-- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total **125 tests en 18 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
+- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total actual **126 tests en 18 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
 
 ### Estado del Sprint B
 

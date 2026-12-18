@@ -132,6 +132,47 @@ await sleep(200);
 console.log('OK comunidad y código de build:', communityRows[0].slice(0, 60), '·', buildCode.slice(0, 18) + '…');
 console.log('OK biblioteca de builds:', buildRows[0].slice(0, 70));
 
+// Plantillas en la sala de preparación: aviso de plantilla ZvZ y carga directa de composiciones/builds de xescugc.
+const blueBefore = await page.$eval('.team-panel.blue .roster-card', (e) => e.textContent.replace(/\s+/g, ' ').trim());
+await page.evaluate(() => document.querySelector('.team-panel.blue .team-head-actions button')?.click());
+await page.waitForSelector('.library-notice', { timeout: 3000 });
+const presetNotice = await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(presetNotice.includes('Plantilla ZvZ cargada en Equipo Azul'), 'aviso visible al cargar la plantilla ZvZ: ' + presetNotice);
+const communityButtons = await page.$$eval('.community-open', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+assert(communityButtons.length === 2 && communityButtons.every((t) => t.includes('Plantillas Muspelmheim')), 'botón de plantillas de Muspelmheim visible en ambos equipos');
+await page.evaluate(() => document.querySelector('.team-panel.blue .community-open')?.click());
+await page.waitForSelector('.community-modal', { timeout: 5000 });
+assert((await page.$('.community-team-loader')) !== null, 'sección de carga de plantillas comunitarias visible en la sala');
+const compOptions = await page.$$eval('.community-comp-select option', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+assert(compOptions.length === 19 && compOptions.some((t) => t.includes('COMPO KITE')), '19 composiciones comunitarias seleccionables');
+await page.select('.community-comp-select', 'zvz-kite-s35');
+await page.evaluate(() => [...document.querySelectorAll('.community-team-loader button')].find((b) => b.textContent?.includes('Cargar composición'))?.click());
+await sleep(300);
+assert((await page.$('.community-modal')) === null, 'modal cerrado tras cargar la composición');
+const compNotice = await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(compNotice.includes('Composición') && compNotice.includes('Muspelmheim') && compNotice.includes('Equipo Azul'), 'aviso de composición comunitaria cargada: ' + compNotice);
+assert((await page.$$('.team-panel.blue .roster-card')).length === 5, 'composición comunitaria aplicada a las 5 ranuras');
+const blueAfterComp = await page.$eval('.team-panel.blue .roster-card', (e) => e.textContent.replace(/\s+/g, ' ').trim());
+assert(blueAfterComp !== blueBefore, 'la composición comunitaria cambia las builds del equipo');
+// Build individual a una ranura concreta.
+await page.evaluate(() => document.querySelector('.team-panel.blue .community-open')?.click());
+await page.waitForSelector('.community-modal', { timeout: 5000 });
+await page.select('.community-slot-field select', '2');
+await page.type('.community-search input', 'patas de oso');
+await sleep(250);
+const slotRows = await page.$$eval('.community-row', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+assert(slotRows.length > 0 && slotRows[0].includes('Patas de oso'), 'build comunitaria filtrada para ranura concreta');
+await page.evaluate(() => document.querySelector('.community-row .btn.primary')?.click());
+await sleep(300);
+const slotNotice = await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(slotNotice.includes('ranura 3') && slotNotice.includes('Muspelmheim'), 'build comunitaria cargada en la ranura 3: ' + slotNotice);
+assert((await page.$eval('.team-panel.blue .roster-card:nth-child(3)', (e) => e.textContent)).includes('Patas de oso'), 'ranura 3 actualizada con la build comunitaria');
+// Restaurar plantilla ZvZ para el resto de la prueba.
+await page.evaluate(() => document.querySelector('.team-panel.blue .team-head-actions button')?.click());
+await sleep(200);
+assert((await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '))).includes('Plantilla ZvZ cargada en Equipo Azul'), 'plantilla ZvZ restaurada con aviso');
+console.log('OK plantillas en sala:', presetNotice.slice(0, 60), '·', compNotice.slice(0, 80), '·', slotNotice.slice(0, 70));
+
 // Comparador A/B (3 semillas).
 assert(await clickButton('Comparar A/B'), 'abrir comparador');
 await page.waitForSelector('.compare-modal');

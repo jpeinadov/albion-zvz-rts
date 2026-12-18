@@ -863,6 +863,19 @@ input:hover, select:hover { border-color: #3a4a5d; }
 
 /* ── Biblioteca de equipos/builds y replays ──────────────────────────────── */
 .team-head-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.btn.community-open { border-color: rgba(215,173,92,0.55); color: #ffe1a1; background: rgba(215,173,92,0.09); }
+.btn.community-open:hover:not(:disabled) { background: rgba(215,173,92,0.18); border-color: rgba(241,212,143,0.85); }
+.preset-community-note { margin-top: 8px; line-height: 1.5; }
+.community-team-loader { margin: 0 18px 10px; padding: 10px 12px; background: rgba(215,173,92,0.07); border: 1px solid rgba(215,173,92,0.35); border-radius: 10px; display: flex; flex-direction: column; gap: 7px; }
+.community-loader-head { display: flex; flex-direction: column; gap: 2px; }
+.community-loader-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #ffe1a1; }
+.community-loader-head .small { font-size: 10.5px; line-height: 1.4; }
+.community-loader-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.community-comp-field, .community-slot-field { display: flex; flex-direction: column; gap: 2px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; color: #9eacbe; }
+.community-comp-field { flex: 1; min-width: 220px; }
+.community-comp-field select, .community-slot-field select { background: #0f151c; border: 1px solid var(--line); border-radius: 8px; color: #dbe4ee; font-size: 11.5px; padding: 6px 7px; min-width: 0; width: 100%; text-transform: none; letter-spacing: 0; }
+.community-slot-field { min-width: 120px; }
+.community-loader-note { font-size: 10.5px; line-height: 1.4; }
 .library-modal { width: min(720px, 94vw); }
 .library-modal.small-modal { width: min(440px, 94vw); }
 .library-body { padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }

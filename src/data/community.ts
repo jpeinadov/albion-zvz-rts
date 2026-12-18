@@ -73,6 +73,24 @@ export const communityContents: Array<{ id: string; label: string }> = Array.fro
   new Map(communityBuilds.map((b) => [b.content, b.contentLabel])).entries(),
 ).map(([id, label]) => ({ id, label }));
 
+/** Copia una composición comunitaria a un equipo de `count` ranuras, completando con `fallback` si falta alguna. */
+export function communityCompTeam(comp: CommunityComp, count: number, fallback: Build[] = []): { builds: Build[]; truncated: boolean; filled: number } {
+  const slots = Math.max(0, Math.floor(count));
+  const clone = (build: Build) => JSON.parse(JSON.stringify(build)) as Build;
+  const builds = comp.builds.slice(0, slots).map((b) => clone(b.build));
+  const truncated = comp.builds.length > slots;
+  let filled = 0;
+  let i = 0;
+  while (builds.length < slots) {
+    const source = fallback.length ? fallback[i % fallback.length] : comp.builds.length ? comp.builds[i % comp.builds.length].build : null;
+    if (!source) break;
+    builds.push(clone(source));
+    filled += 1;
+    i += 1;
+  }
+  return { builds, truncated, filled };
+}
+
 function normalizeSearch(value: string): string {
   return String(value || '')
     .normalize('NFD')

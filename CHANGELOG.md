@@ -3,6 +3,18 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.5.1] — 2026-12-18
+
+Corrección de la carga de plantillas en la sala de preparación.
+
+### Corregido
+- **«Cargar plantilla ZvZ»** no daba feedback visual si el equipo ya contenía la plantilla predeterminada (que es la que se carga al abrir la sala) y parecía no hacer nada. Ahora aplica la plantilla integrada, activa el lado y muestra un aviso claro («Plantilla ZvZ cargada en Equipo Azul/Rojo (N builds)»).
+- **Plantillas de Albion Builds · Muspelmheim (xescugc)** solo eran accesibles desde el editor de builds. Ahora cada equipo editable de la sala tiene un botón visible **Plantillas Muspelmheim** que abre el modal comunitario con una sección para cargar directamente una de las 19 composiciones completas en el equipo (adaptada al número de ranuras, con recorte o relleno desde la plantilla ZvZ) o una build individual en la ranura de destino elegida. El modal del editor («Comunidad») mantiene su comportamiento.
+
+### Añadido
+- Helper `communityCompTeam` en `src/data/community.ts` para adaptar composiciones comunitarias a 5/10/20 ranuras sin mutar las builds originales; nuevo test en `tests/community.test.ts`; total **126 tests en 18 archivos**.
+- `e2e:features` comprueba el aviso de «Cargar plantilla ZvZ», la sección de carga de composiciones y builds por ranura en la sala y la restauración de la plantilla.
+
 ## [0.5.0] — 2026-12-18
 
 Sprint C: análisis avanzado, comparador estadístico, mapas/objetivos nuevos y jefes con fases.

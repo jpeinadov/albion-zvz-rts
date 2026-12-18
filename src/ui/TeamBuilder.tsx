@@ -5,7 +5,9 @@ import { SaveNameModal, TeamLibraryModal } from './LibraryModals';
 import type { GameMode, Build } from '../engine/types';
 import { items, spells, spellName } from '../data';
 import type { SupportLevel } from '../data/types';
+import { communityCompTeam, type CommunityComp, type CommunityFlatBuild } from '../data/community';
 import { presetTeam, PRESET_KEYS, BUILD_PRESETS, MODE_SIZES } from '../engine/presets';
+import { CommunityBuildsModal } from './CommunityBuildsModal';
 import { ItemIcon, SupportBadge } from './icons';
 
 function rank(level: SupportLevel): number {
@@ -49,7 +51,38 @@ export function TeamBuilder({ mode, count: countOverride, visibleSides, teams, s
   const sides = visibleSides ?? [0, 1];
   const [librarySide, setLibrarySide] = useState<0 | 1 | null>(null);
   const [saveSide, setSaveSide] = useState<0 | 1 | null>(null);
+  const [communitySide, setCommunitySide] = useState<0 | 1 | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const teamLabelFor = (side: 0 | 1) => (side === 0 ? 'Equipo Azul' : 'Equipo Rojo');
+  const fallbackTeam = (side: 0 | 1) => (onPreset ? onPreset(side) : presetTeam(mode, side === 0 ? 'a' : 'b'));
+  const loadPreset = (side: 0 | 1) => {
+    const builds = fallbackTeam(side);
+    onSetTeam(side, builds);
+    onActiveSide(side);
+    setNotice('Plantilla ZvZ cargada en ' + teamLabelFor(side) + ' (' + builds.length + ' builds).');
+  };
+  const loadCommunitySlot = (side: 0 | 1, slot: number, build: Build, entry: CommunityFlatBuild) => {
+    const fallback = fallbackTeam(side);
+    const current = teams[side].slice();
+    while (current.length < count) current.push(JSON.parse(JSON.stringify(fallback[current.length % Math.max(1, fallback.length)])) as Build);
+    const idx = Math.max(0, Math.min(Math.min(count, current.length) - 1, slot));
+    if (idx < 0) return;
+    current[idx] = JSON.parse(JSON.stringify(build)) as Build;
+    onSetTeam(side, current.slice(0, count));
+    onActiveSide(side);
+    setNotice('Build «' + (entry.role || build.name || build.weapon) + '» de Albion Builds · Muspelmheim cargada en ranura ' + (idx + 1) + ' de ' + teamLabelFor(side) + '.');
+  };
+  const loadCommunityComp = (side: 0 | 1, comp: CommunityComp) => {
+    const fallback = fallbackTeam(side);
+    const result = communityCompTeam(comp, count, fallback);
+    onSetTeam(side, result.builds);
+    onActiveSide(side);
+    const extras: string[] = [];
+    if (result.truncated) extras.push('se usaron las primeras ' + result.builds.length + ' de ' + comp.buildCount);
+    if (result.filled) extras.push(result.filled + ' completada' + (result.filled === 1 ? '' : 's') + ' con la plantilla ZvZ');
+    setNotice('Composición «' + comp.name + '» de Albion Builds · Muspelmheim cargada en ' + teamLabelFor(side) + ' (' + result.builds.length + ' builds' + (extras.length ? ' · ' + extras.join(' · ') : '') + ').');
+  };
+  const openCommunitySide = communitySide;
   return (
     <div className={'team-builder' + (sides.length === 1 ? ' single-side' : '')}>
       {sides.length > 1 && (
@@ -80,7 +113,8 @@ export function TeamBuilder({ mode, count: countOverride, visibleSides, teams, s
                 </div>
                 {editable && (
                   <div className="team-head-actions">
-                    <button type="button" className="btn small" onClick={() => onSetTeam(side, onPreset ? onPreset(side) : presetTeam(mode, side === 0 ? 'a' : 'b'))}><Sparkles size={13} /> Cargar plantilla ZvZ</button>
+                    <button type="button" className="btn small" onClick={() => loadPreset(side)} title="Restablecer este equipo con la plantilla ZvZ incluida en la app"><Sparkles size={13} /> Cargar plantilla ZvZ</button>
+                    <button type="button" className="btn small community-open" onClick={() => setCommunitySide(side)} title="Cargar composiciones completas y builds de Albion Builds · Muspelmheim (https://xescugc.github.io/albion-builds/) adaptadas a T7.0"><BookMarked size={13} /> Plantillas Muspelmheim</button>
                     <button type="button" className="btn small ghost" onClick={() => setLibrarySide(side)}><FolderOpen size={13} /> Equipos guardados</button>
                     <button type="button" className="btn small ghost" onClick={() => setSaveSide(side)}><Save size={13} /> Guardar equipo</button>
                   </div>
@@ -127,7 +161,20 @@ export function TeamBuilder({ mode, count: countOverride, visibleSides, teams, s
         <div className="preset-list">
           {PRESET_KEYS.map((key) => <span key={key} className="preset-pill" title={BUILD_PRESETS[key].build.weapon}>{BUILD_PRESETS[key].label}</span>)}
         </div>
+        <p className="muted small preset-community-note">¿Buscas las composiciones de Albion Builds · Muspelmheim? Pulsa <strong>Plantillas Muspelmheim</strong> en la cabecera de cualquier equipo para cargar una de sus 19 composiciones (266 builds adaptadas a T7.0) o una build individual en la ranura que elijas.</p>
       </details>
+      {openCommunitySide !== null && (
+        <CommunityBuildsModal
+          onLoad={() => { /* la carga en equipo se gestiona con teamContext */ }}
+          onClose={() => setCommunitySide(null)}
+          teamContext={{
+            sideLabel: teamLabelFor(openCommunitySide),
+            count,
+            onLoadSlot: (slot, build, entry) => loadCommunitySlot(openCommunitySide, slot, build, entry),
+            onLoadComp: (comp) => loadCommunityComp(openCommunitySide, comp),
+          }}
+        />
+      )}
       {librarySide !== null && (
         <TeamLibraryModal
           count={count}

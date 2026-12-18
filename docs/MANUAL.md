@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 125 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, QoL y batería de balance |
+| `npm test` | 126 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -58,7 +58,8 @@ En la barra superior están **Replays** (partidas locales grabadas, importar/exp
 - **Objetivo** (solo modos PvP): **Eliminación** (clásica), **Captura de puntos** (dos zonas de control por mapa; permanecer en una zona sin enemigos la captura en 2,5 s; si ambos equipos están presentes queda disputada y no puntúa; cada zona controlada suma 2 puntos/s hasta 150) o **Reliquia** (la reliquia aparece en el centro; una unidad que la toca la lleva; entregarla en el círculo de su base suma 1 y reaparece a los 6 s; si el portador muere cae al suelo 1 s y queda libre; gana quien entregue 3 reliquias). En ambos modos la eliminación total también gana y, al agotarse el tiempo, desempata la puntuación de objetivo.
 - **Ritmo**: Tiempo real o Por turnos (también en los encuentros PvE).
 - **Equipos**: pestañas Equipo Azul (tú) y Equipo Rojo (IA) en PvP; en PvE solo se muestra tu equipo Azul. En local puedes editar ambos lados PvP.
-- **Cargar plantilla ZvZ**: rellena el equipo con una composición equilibrada (tanques, sanadores, DPS a distancia, soporte y cuerpo a cuerpo; incluye builds de cambiaformas). En 1vBoss carga un DPS de fuego.
+- **Cargar plantilla ZvZ**: restablece el equipo con una composición equilibrada (tanques, sanadores, DPS a distancia, soporte y cuerpo a cuerpo; incluye builds de cambiaformas) y muestra un aviso de confirmación. Si el equipo ya era la plantilla predeterminada, el aviso lo indica; tras editar builds, vuelve a aplicar la plantilla. En 1vBoss carga un DPS de fuego.
+- **Plantillas Muspelmheim**: botón visible en la cabecera de cada equipo editable. Abre las composiciones y builds de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/) (la página de xescugc) directamente en la sala: elige una de las 19 composiciones y pulsa **Cargar composición** (se usan hasta el número de ranuras del formato y se completa con la plantilla ZvZ si faltan) o elige una **ranura de destino** y pulsa «Cargar» en una build filtrada. Todas están adaptadas y validadas para T7.0.
 - **Equipos guardados / Guardar equipo**: biblioteca local de composiciones (ver §15).
 - **Editar build**: abre el editor de una ranura.
 - **Comparar A/B**: disponible en modos PvP; enfrenta tus equipos Azul y Rojo con IA en 3, 5, 10 o 20 semillas deterministas, respetando el objetivo elegido (ver §15).
@@ -88,7 +89,7 @@ Pasos:
 
 Opciones adicionales del editor:
 
-- **Comunidad**: abre las **266 builds de 19 composiciones de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/)** adaptadas a T7.0. Incluye buscador por arma/rol/compos/contenido y filtros por composición, contenido y rol. El desplegable «Adaptada a T7.0 (N ajustes)» detalla los objetos o habilidades sustituidos (por ejemplo, comida o poción no disponibles en T7, o armas de T8/T9 normalizadas a T7.0). La fuente está fijada por commit en `data/albion-builds.lock.json` y el conector se actualiza con `npm run builds:import` / `npm run builds:refresh`.
+- **Comunidad**: abre las **266 builds de 19 composiciones de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/)** adaptadas a T7.0 (también accesibles desde la sala con **Plantillas Muspelmheim**). Incluye buscador por arma/rol/compos/contenido y filtros por composición, contenido y rol. El desplegable «Adaptada a T7.0 (N ajustes)» detalla los objetos o habilidades sustituidos (por ejemplo, comida o poción no disponibles en T7, o armas de T8/T9 normalizadas a T7.0). La fuente está fijada por commit en `data/albion-builds.lock.json` y el conector se actualiza con `npm run builds:import` / `npm run builds:refresh`.
 - **Código**: genera un código corto `AZR1.…` con toda la build (objetos y habilidades) para copiarlo y compartirlo; en la misma ventana puedes pegar un código y cargarlo. Al importar se valida contra el dataset T7 y se rechaza si algún objeto o habilidad no es válido.
 
 La validación impide:
@@ -170,6 +171,7 @@ Al pulsar una habilidad que requiere objetivo, la barra de estado indica el tipo
 | Minimapa (inferior derecha) | Clic o arrastre para mover la cámara; muestra unidades vivas, obstáculos y encuadre visible. |
 | Botón **Resumen** (barra superior) | Ocultar o mostrar el panel lateral de resumen de batalla. |
 | Pestañas del panel lateral | **Resumen** (métricas), **Unidades** (roster/órdenes) y **Registro** (combate); la pestaña activa se recuerda. |
+| Sala: **Cargar plantilla ZvZ** / **Plantillas Muspelmheim** | Restablecer la plantilla integrada con aviso / abrir las 19 composiciones y 266 builds de xescugc para cargar una composición completa o una build en la ranura elegida |
 | `Mayús` + clic derecho / Mayús + habilidad (tiempo real) | Encolar mover/atacar/atacar-mover/lanzar tras la orden actual. `S` o una orden normal cancelan la cola. |
 | Ficha de unidad: Postura / Prioridad | Cambiar la postura (Agresiva, Defensiva, Mantener) y la prioridad (Más cercano, Menos salud, Sanador, Jefe/héroe) de las unidades seleccionadas. |
 | Botón de sonido / volumen (barra superior) | Silenciar o activar el audio procedural y ajustar el volumen (se guarda en `localStorage`). |
