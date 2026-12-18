@@ -4,6 +4,7 @@ import type { BossData } from '../data/types';
 import { BOSS_SCALES } from '../engine/bosses';
 import type { BossTeamSize } from '../engine/types';
 import { SpellIcon } from './icons';
+import { assetUrl } from './assetUrl';
 
 export const BOSS_LIST: BossData[] = Object.values(dataset.bosses);
 
@@ -29,7 +30,7 @@ export function BossPicker({ bossId, size, onSelect }: { bossId: string; size: B
             className={'boss-card' + (b.id === selected.id ? ' active' : '')}
             onClick={() => onSelect(b.id)}
           >
-            <span className="boss-card-portrait"><img src={'/bosses/' + b.icon} alt="" width={52} height={52} draggable={false} loading="lazy" /></span>
+            <span className="boss-card-portrait"><img src={assetUrl('bosses/' + b.icon)} alt="" width={52} height={52} draggable={false} loading="lazy" /></span>
             <span className="boss-card-text">
               <strong>{b.name.es}</strong>
               <small>{b.role.es} · T{b.tier} {b.dangerState}</small>
@@ -39,7 +40,7 @@ export function BossPicker({ bossId, size, onSelect }: { bossId: string; size: B
       </div>
       <div className="boss-detail panel-inset">
         <div className="boss-detail-head">
-          <img className="boss-detail-portrait" src={'/bosses/' + selected.icon} alt={selected.name.es} width={70} height={70} draggable={false} />
+          <img className="boss-detail-portrait" src={assetUrl('bosses/' + selected.icon)} alt={selected.name.es} width={70} height={70} draggable={false} />
           <div>
             <div className="boss-kicker"><Crown size={13} /> Jefe de encuentro · {selected.dangerState} · T{selected.tier}</div>
             <h3>{selected.name.es}</h3>

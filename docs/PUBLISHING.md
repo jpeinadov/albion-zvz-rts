@@ -63,6 +63,7 @@ El token `GITHUB_TOKEN` que proporciona Actions es suficiente; el workflow decla
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 96 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
 | `.github/workflows/release.yml` | Push de tags `v*` o lanzamiento manual (`workflow_dispatch`) | Matriz de empaquetado por sistema/arquitectura + publicación de GitHub Release con checksums |
+| `.github/workflows/pages.yml` | Push a `main` o lanzamiento manual (`workflow_dispatch`) | Validación + tests, build estático (`VITE_BASE=./`, `VITE_STATIC_DEMO=1`) y despliegue en GitHub Pages (demo sin PvP online) |
 
 Targets de la matriz de release:
 
@@ -159,13 +160,28 @@ certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archi
 
 ## 5. Publicación online: GitHub Releases, Pages y servidor web
 
-- **GitHub Releases (recomendado)**: los paquetes portables de Windows/Linux/macOS quedan disponibles para descarga directa en la página de Releases del repositorio. Es la forma más sencilla de distribuir la primera versión sin depender de que el usuario tenga Node instalado.
-- **GitHub Pages**: solo serviría la interfaz estática (`dist/`). El modo vs IA, tutorial, editor, biblioteca, comparador, replays y pruebas de balance funcionarían en el navegador, pero el **PvP online necesita el relay WebSocket** (`server/index.mjs`) y además habría que adaptar rutas absolutas como `/bosses/` a la subruta de Pages. Si se quiere una demo pública estática, habría que preparar un build específico con `base: './'` y rutas relativas; no es el caso por defecto.
+- **Demo estática en GitHub Pages (publicada)**: https://jpeinadov.github.io/albion-zvz-rts/ . El workflow [`pages.yml`](../.github/workflows/pages.yml) se ejecuta en cada push a `main` (y manualmente con `workflow_dispatch`), valida datos/tipos/tests y la batería de balance, compila con `VITE_BASE=./` y `VITE_STATIC_DEMO=1`, y despliega `dist/` mediante `actions/upload-pages-artifact` + `actions/deploy-pages`.
+  - **Qué incluye**: todos los modos locales —batallas vs IA 5v5/10v10/20v20, encuentros contra los 8 jefes, tutorial guiado, editor de builds, biblioteca de equipos/builds, comparador A/B, replays, pruebas automáticas de balance, manual y vista 2.5D cenital/isométrica.
+  - **Qué no incluye**: el relay WebSocket del PvP online. En la demo estática, el botón «Duelo PvP online» abre un aviso explicativo con enlace a las releases en lugar de intentar conectarse a un servidor inexistente.
+  - **Detalles técnicos**: `vite.config.ts` usa `base: process.env.VITE_BASE || '/'`; en Pages se compila con `VITE_BASE=./`, de modo que los assets y `dist/bosses/*` se resuelven relativos a la subruta `/albion-zvz-rts/` (el helper `src/ui/assetUrl.ts` resuelve las rutas públicas de `/bosses/`). `VITE_STATIC_DEMO=1` activa la bandera `IS_STATIC_DEMO` (`src/config.ts`), que muestra el aviso de PvP online y el pill «Demo estática · sin PvP online» en la portada. En el servidor local y en los paquetes portables esos flags no se activan y todo funciona igual que antes.
+  - **Requisito de visibilidad**: en el plan gratuito de GitHub, Pages solo está disponible para repositorios públicos (en privado la API responde 422 «Your current plan does not support GitHub Pages for this repository»). El repositorio se hizo público para habilitar la demo. Si vuelve a ser privado, hay que desactivar/eliminar el workflow de Pages o cambiar a un plan que lo permita.
+  - **Habilitar Pages** (si se recrea el repo): en Settings → Pages elige Source = **GitHub Actions**, o vía API:
+    ```bash
+    gh api -X POST repos/<usuario>/albion-zvz-rts/pages -f build_type=workflow
+    ```
+  - **Probar la build estática en local** antes de publicar:
+    ```bash
+    VITE_BASE=./ VITE_STATIC_DEMO=1 npm run build
+    # Sirve dist/ bajo una subruta, p. ej. /albion-zvz-rts/, con python3 -m http.server
+    # y abre http://127.0.0.1:8000/albion-zvz-rts/
+    ```
+  - **Variante con relay externo** (opcional, para un hosting estático con PvP online): compila sin `VITE_STATIC_DEMO` y define `VITE_WS_URL=wss://tu-servidor/ws` apuntando a un relay Node desplegado aparte. La demo actual de Pages prioriza ser 100 % estática y autónoma, por lo que oculta el PvP online.
+- **GitHub Releases (recomendado para jugar con PvP online local)**: los paquetes portables de Windows/Linux/macOS incluyen interfaz, servidor y relay WebSocket, y quedan disponibles para descarga directa en la página de Releases del repositorio sin que el usuario necesite Node instalado.
 - **Servidor web propio para PvP online**: el mismo `npm start` sirve la interfaz y el relay en un único puerto (`PORT` configurable, por defecto 8877). Se puede desplegar en cualquier proveedor que ejecute Node y WebSockets (Render, Railway, Fly.io, VPS, etc.) con:
   - Build: `npm ci && npm run build`
   - Start: `npm start`
   - Variable opcional: `PORT` (muchos proveedores la asignan automáticamente).
-- **Limitación importante de GitHub**: GitHub *no* ejecuta servidores WebSocket persistentes en Pages ni en Releases; las Releases solo alojan los archivos descargables. Para jugar online desde el navegador a través de Internet hace falta desplegar el servidor Node en un hosting aparte o que los jugadores usen el paquete local (el anfitrión ejecuta su servidor y comparte la URL/IP si está en la misma red).
+- **Limitación importante de GitHub**: GitHub *no* ejecuta servidores WebSocket persistentes en Pages ni en Releases; las Releases solo alojan los archivos descargables y Pages solo sirve ficheros estáticos. Para jugar online desde el navegador a través de Internet hace falta desplegar el servidor Node en un hosting aparte, usar un relay externo (`VITE_WS_URL`), o que los jugadores usen el paquete local (el anfitrión ejecuta su servidor y comparte la URL/IP si está en la misma red).
 
 ## 6. Comprobaciones antes de publicar
 

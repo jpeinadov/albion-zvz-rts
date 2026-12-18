@@ -3,6 +3,7 @@ import {
   BookOpen, Crosshair, Database, Film, FlaskConical, GraduationCap, Hourglass, Info, MousePointer2, Play, ShieldCheck, Swords, Trophy, X, Zap,
 } from 'lucide-react';
 import { dataset } from '../data';
+import { IS_STATIC_DEMO, RELEASES_URL } from '../config';
 import { SupportBadge } from './icons';
 import type { GameRhythm } from '../engine/types';
 import type { SavedReplay } from '../engine/storage';
@@ -12,6 +13,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
   const [showInfo, setShowInfo] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showReplays, setShowReplays] = useState(false);
+  const [showOnlineNotice, setShowOnlineNotice] = useState(false);
   const src = dataset.meta.source;
   return (
     <div className="menu-screen">
@@ -25,6 +27,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
           </div>
         </div>
         <div className="topbar-actions">
+          {IS_STATIC_DEMO && <span className="demo-pill" title="Demo estática publicada en GitHub Pages: todos los modos locales funcionan; el PvP online requiere el servidor Node incluido en los paquetes portables.">Demo estática · sin PvP online</span>}
           <button type="button" className="btn ghost small" onClick={() => setShowReplays(true)}><Film size={15} /> Replays</button>
           {onOpenBalance && <button type="button" className="btn ghost small" onClick={onOpenBalance}><FlaskConical size={15} /> Pruebas automáticas</button>}
           <button type="button" className="btn ghost small" onClick={onOpenManual}><BookOpen size={15} /> Manual de instrucciones</button>
@@ -44,9 +47,9 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
                 <span className="btn-icon"><Play size={18} /></span>
                 <span><strong>Preparar batalla contra la IA</strong><small>Elige composición, mapa y ritmo de combate</small></span>
               </button>
-              <button type="button" className="btn big" onClick={onPlayOnline}>
+              <button type="button" className={'btn big' + (IS_STATIC_DEMO ? ' static-offline' : '')} onClick={() => (IS_STATIC_DEMO ? setShowOnlineNotice(true) : onPlayOnline())} title={IS_STATIC_DEMO ? 'El PvP online necesita el relay WebSocket del servidor Node; no está disponible en la demo estática de GitHub Pages' : undefined}>
                 <span className="btn-icon"><Swords size={18} /></span>
-                <span><strong>Duelo PvP online</strong><small>Crea una sala o únete con un código</small></span>
+                <span><strong>Duelo PvP online</strong><small>{IS_STATIC_DEMO ? 'No disponible en GitHub Pages · usa el paquete portable' : 'Crea una sala o únete con un código'}</small></span>
               </button>
               <button type="button" className="btn big tutorial-cta" onClick={() => setShowTutorial(true)}>
                 <span className="btn-icon"><GraduationCap size={19} /></span>
@@ -91,6 +94,38 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
       {showInfo && <DataInfoModal onClose={() => setShowInfo(false)} />}
       {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} />}
       {showReplays && <ReplayModal onPlay={onPlayReplay} onClose={() => setShowReplays(false)} />}
+      {showOnlineNotice && <StaticOnlineModal onClose={() => setShowOnlineNotice(false)} />}
+    </div>
+  );
+}
+
+function StaticOnlineModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true">
+      <div className="modal tutorial-choice-modal">
+        <header className="modal-header">
+          <div>
+            <h2><Swords size={22} /> PvP online no disponible en la demo estática</h2>
+            <p>Esta versión de GitHub Pages sirve solo la interfaz web; no incluye el servidor Node con el relay WebSocket que necesitan las salas privadas.</p>
+          </div>
+          <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
+        </header>
+        <div className="tutorial-choice-body">
+          <p className="muted">En esta demo sí puedes usar:</p>
+          <ul className="manual-ul">
+            <li>Preparar batallas contra la IA en 5v5, 10v10 y 20v20, y encuentros 1/5/10/20 vs Jefe con los 8 jefes T8.</li>
+            <li>La batalla de ejemplo guiada, el editor de builds, la biblioteca local de equipos y builds, el comparador A/B y los replays.</li>
+            <li>Las pruebas automáticas de batallas y balance, el manual completo y la vista de batalla cenital/isométrica.</li>
+          </ul>
+          <div className="manual-callout">
+            <strong>Para jugar PvP online:</strong> descarga un paquete portable para Windows, Linux o macOS desde las releases del repositorio (incluye Node y el relay; ejecuta el lanzador y abre <code>http://127.0.0.1:8877</code>) o, desde el código fuente, ejecuta <code>npm start</code>. El PvP online necesita dos clientes conectados al mismo servidor WebSocket.
+          </div>
+        </div>
+        <footer className="modal-footer">
+          <a className="btn primary" href={RELEASES_URL} target="_blank" rel="noreferrer">Ver releases</a>
+          <button type="button" className="btn ghost" onClick={onClose}>Volver a la demo</button>
+        </footer>
+      </div>
     </div>
   );
 }

@@ -93,6 +93,12 @@ code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.9em;
 .data-pill, .online-pill {
   font-size: 11.5px; color: #cdd6e2; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel);
 }
+.demo-pill {
+  font-size: 11.5px; color: #ffe1a8; padding: 5px 10px; border-radius: 99px; white-space: nowrap;
+  border: 1px solid rgba(215,173,92,0.45); background: rgba(215,173,92,0.12);
+}
+.btn.static-offline { border-style: dashed; }
+.btn.static-offline small { color: #ffe1a8; }
 
 /* ── Main menu ── */
 .menu-screen { position: relative; min-height: 100%; display: flex; flex-direction: column; overflow: hidden; }

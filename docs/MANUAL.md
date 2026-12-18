@@ -284,7 +284,7 @@ Recuerda que es un simulador para teoría de composiciones: no reproduce todos l
 ## 12. Preguntas frecuentes y problemas
 
 **No se conecta el PvP online.**
-Comprueba que el relay está arrancado: en desarrollo `npm run dev:full` (Vite :5173 + WS :8877); en producción `npm run build` y `npm start` (:8877). En desarrollo el cliente busca el WebSocket en el puerto 8877 del mismo host.
+Comprueba que el relay está arrancado: en desarrollo `npm run dev:full` (Vite :5173 + WS :8877); en producción `npm run build` y `npm start` (:8877). En desarrollo el cliente busca el WebSocket en el puerto 8877 del mismo host. En la **demo estática de GitHub Pages** el PvP online no está disponible a propósito (no hay relay WebSocket): usa un paquete portable de las releases o ejecuta el servidor en local.
 
 **El botón Listo está desactivado.**
 Falta guardar tu equipo en la sala o que el rival lo haya guardado. Si el anfitrión cambia modo, mapa o ritmo, los equipos guardados se descartan y hay que guardarlos otra vez.

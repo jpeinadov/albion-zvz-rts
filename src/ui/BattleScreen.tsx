@@ -9,6 +9,7 @@ import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
 import { BattleCanvas, type AimState } from './BattleCanvas';
+import { assetUrl } from './assetUrl';
 import { DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, ROTATE_STEP_DEG, ZOOM_STEP, clampZoom, normalizeYaw, type BattleView } from './camera';
 import { ItemIcon, SpellIcon, SupportBadge } from './icons';
 import { ResultPanel } from './ResultPanel';
@@ -90,7 +91,7 @@ function ccLabel(t: string | undefined): string {
 
 export function bossIconPath(bossId: string | undefined): string | null {
   const b = bossId ? dataset.bosses[bossId] : undefined;
-  return b ? '/bosses/' + b.icon : null;
+  return b ? assetUrl('bosses/' + b.icon) : null;
 }
 
 export function unitTitle(unit: UnitState): string {

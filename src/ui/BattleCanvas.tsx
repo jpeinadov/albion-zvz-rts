@@ -10,6 +10,7 @@ import {
   buildProjection, clampZoom, normalizeYaw, ZOOM_STEP,
   type BattleView, type Point, type Projection,
 } from './camera';
+import { assetUrl } from './assetUrl';
 
 export type AimState =
   | { type: 'ability'; abilityKey: AbilityKey; targetKind: TargetKind }
@@ -88,7 +89,7 @@ function bossArt(icon: string | undefined): HTMLImageElement | null {
   img.decoding = 'async';
   img.onload = () => bossArtCache.set(icon, img);
   img.onerror = () => bossArtCache.set(icon, 'error');
-  img.src = '/bosses/' + icon;
+  img.src = assetUrl('bosses/' + icon);
   return null;
 }
 

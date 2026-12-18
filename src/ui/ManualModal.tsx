@@ -259,6 +259,9 @@ function Online() {
       <div className="manual-callout">
         <strong>Servidor:</strong> en desarrollo usa <code>npm run dev:full</code> (Vite en :5173 y WebSocket en :8877). En producción, <code>npm run build</code> y <code>npm start</code> sirven la app y el WebSocket en el mismo puerto :8877.
       </div>
+      <div className="manual-callout">
+        <strong>Demo estática de GitHub Pages:</strong> la versión publicada en Pages no incluye el relay WebSocket, así que el PvP online no está disponible allí (el botón muestra un aviso). Todos los modos locales —vs IA, jefes PvE, tutorial, editor, biblioteca, comparador, replays, pruebas de balance y manual— sí funcionan. Para PvP online descarga un paquete portable (Windows/Linux/macOS) desde las releases o ejecuta <code>npm start</code> en local.
+      </div>
     </article>
   );
 }
@@ -358,7 +361,7 @@ function Ayuda() {
       <div className="manual-table-wrap">
         <table className="manual-table">
           <tbody>
-            <tr><th>No se conecta el PvP online</th><td>Comprueba que el servidor de salas está arrancado: <code>npm run dev:full</code> en desarrollo o <code>npm start</code> tras <code>npm run build</code>. En desarrollo Vite usa :5173 y WebSocket :8877; en producción ambos van por :8877.</td></tr>
+            <tr><th>No se conecta el PvP online</th><td>Comprueba que el servidor de salas está arrancado: <code>npm run dev:full</code> en desarrollo o <code>npm start</code> tras <code>npm run build</code>. En desarrollo Vite usa :5173 y WebSocket :8877; en producción ambos van por :8877. En la demo estática de GitHub Pages el PvP online no está disponible a propósito: usa un paquete portable o el servidor local.</td></tr>
             <tr><th>El botón «Listo» está desactivado</th><td>Debes guardar tu equipo en la sala primero y que el rival también haya guardado el suyo. Si el anfitrión cambia modo, mapa o ritmo, los equipos guardados se descartan y hay que volver a guardarlos.</td></tr>
             <tr><th>Una habilidad no se lanza</th><td>Revisa el enfriamiento (número sobre el icono), la energía (coste ⚡), que la unidad no esté aturdida o silenciada y, en por turnos, que la orden esté en la lista «Órdenes preparadas».</td></tr>
             <tr><th>No puedo guardar una build</th><td>El editor muestra el motivo en «Validación»: normalmente una habilidad de otra ranura, un arma a dos manos con offhand o una habilidad marcada como No soportada.</td></tr>

@@ -33,4 +33,5 @@ Primera versión pública del simulador. Incluye:
 ### Documentación y distribución
 - Manual de usuario completo (`docs/MANUAL.md` y manual in-app), fidelidad (`docs/FIDELITY.md`), balance (`docs/BALANCE.md`), pipeline de datos (`docs/DATA_PIPELINE.md`), protocolo PvP (`docs/PVP_PROTOCOL.md`) y guía de publicación (`docs/PUBLISHING.md`).
 - Empaquetado portable sin dependencias para **Windows x64**, **Linux x64**, **macOS arm64** y **macOS x64** con runtime oficial de Node.js incluido, lanzadores nativos y sumas SHA-256.
-- GitHub Actions: CI en cada push/PR y workflow de Release automático al publicar un tag `v*`.
+- **Demo estática en GitHub Pages** (https://jpeinadov.github.io/albion-zvz-rts/): build con rutas relativas (`VITE_BASE=./`) y bandera `VITE_STATIC_DEMO=1`, con todos los modos locales y un aviso claro para el PvP online (requiere relay WebSocket y no está disponible en Pages).
+- GitHub Actions: CI en cada push/PR, workflow de Release automático al publicar un tag `v*` y despliegue continuo de la demo estática en GitHub Pages.

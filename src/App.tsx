@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, FlaskConical, Play, Scale } from 'lucide-react';
 import { dataset } from './data';
+import { IS_STATIC_DEMO } from './config';
 import { MAPS } from './engine/maps';
 import { MODE_SIZES, bossPresetTeam, presetTeam, type GameMode } from './engine/presets';
 import { BOSS_SCALES, BOSS_SIZES, bossModeFor, bossLabelFor } from './engine/bosses';
@@ -220,6 +221,7 @@ export default function App() {
   }, [stopSession]);
 
   const openOnline = useCallback(() => {
+    if (IS_STATIC_DEMO) return;
     const client = new NetClient();
     const ctx: OnlineCtx = { client, room: null, side: 0, code: null, notice: null, connecting: false };
     setOnline(ctx);

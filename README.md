@@ -36,6 +36,8 @@ Cada release de GitHub incluye paquetes portables **sin necesidad de instalar No
 
 Descomprime el paquete, ejecuta el lanzador y se abrirá `http://127.0.0.1:8877` (interfaz + relay WebSocket para PvP online). El puerto se puede cambiar con `PORT`. Cada paquete incluye `LEEME.txt`, la documentación, la licencia del runtime de Node.js y el ejecutable para tu sistema; el proceso de publicación, CI y empaquetado local está en [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
+**Demo online estática (GitHub Pages):** https://jpeinadov.github.io/albion-zvz-rts/ — permite probar en el navegador los modos vs IA, jefes PvE, tutorial guiado, editor de builds, biblioteca, comparador A/B, replays, pruebas de balance y vista 2.5D. No incluye el relay WebSocket, así que el PvP online muestra un aviso y requiere descargar un paquete portable o ejecutar el servidor local.
+
 ---
 
 ## Inicio rápido
@@ -76,6 +78,7 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket en el mismo 
 | `npm run validate` | `data:check` + typecheck + tests + build |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets (Windows x64, Linux x64, macOS arm64/x64) en `release/` con runtime Node incluido |
 | `npm run release:package` | Empaqueta sin rebuild (`-- --target <os-arch>` o `--all`) |
+| `VITE_BASE=./ VITE_STATIC_DEMO=1 npm run build` | Build relativo para la demo estática de GitHub Pages (sin PvP online) |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas de navegador con Chrome + puppeteer-core (requieren `npm start` o `E2E_URL`): batalla local, PvP tiempo real, tutorial + PvP por turnos, y biblioteca/comparador/jefes/combos/grupos/replay |
 
 ### Actualizar los datos del juego
@@ -197,7 +200,7 @@ El servidor **no ejecuta la lógica de combate**: solo valida equipos, gestiona 
 ```
 scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
 docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md (índice en docs/README.md)
-.github/            workflows/ci.yml (push/PR) y workflows/release.yml (tags v* → releases multiSO)
+.github/            workflows/ci.yml (push/PR), release.yml (tags v* → releases multiSO) y pages.yml (demo estática en GitHub Pages)
 data/               lock.json, raw/ (ignorado), generated/albion.json + build-report.json
 server/             relay WebSocket + servidor estático de producción (--serve [--open])
 src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones)
@@ -242,7 +245,7 @@ npm run sim:check      # batería automática de batallas y balance (sin errores
 
 `e2e:features` comprueba guardar/cargar equipos y builds, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, que los iconos de hechizo se sirven desde `render.albiononline.com/v1/spell`, los grupos de control (`Ctrl+1`/`Mayús+1`), el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
 
-En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:check` en cada push/PR, y `.github/workflows/release.yml` empaqueta Windows/Linux/macOS y publica la GitHub Release con checksums al subir un tag `v*`. Guía completa: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:check` en cada push/PR, `.github/workflows/release.yml` empaqueta Windows/Linux/macOS y publica la GitHub Release con checksums al subir un tag `v*`, y `.github/workflows/pages.yml` valida, compila con `VITE_BASE=./ VITE_STATIC_DEMO=1` y despliega la demo estática en GitHub Pages. Guía completa: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
 ## Limitaciones conocidas
 
