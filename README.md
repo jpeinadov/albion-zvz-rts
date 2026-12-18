@@ -10,16 +10,18 @@ Simulador táctico RTS de batallas ZvZ de **Albion Online** para **5v5, 10v10 y 
 - **Tiempos fieles al cliente**: enfriamiento = `@recastdelay` (0 significa sin enfriamiento: Fire Bolt, Ice Shard, Proyectil inestable, Imitar…), casteo = `@castingtime` (con reducción de casteo) y canalización = `initial + (pulsos − 1) × intervalo` (p. ej. Rayo de hielo 10 × 0,3 s = 2,7 s; Lluvia de flechas 1,5 s; Temblor sísmico 1,6 s; Artillería de fuego 1,5 s de casteo + 3,0 s de canal). Los pulsos respetan `IfChannelTick`, áreas ligadas a la canalización y `hitdelay` de cada ráfaga.
 - **Zonas de aviso (telegráfico)**: las habilidades de área de los equipos enemigos marcan su zona de efecto/daño (círculo, cono o línea) y solo la resuelven al impactar, dando tiempo a moverse fuera. En PvE se marcan las del equipo enemigo; en PvP las de ambos bandos.
 - **Iconos**: objetos desde la API oficial de render de Albion Online; habilidades desde la API oficial de hechizos (`/v1/spell/…`) con respaldo en All Things Albion y en el icono del objeto (p. ej. pociones), y fallback local de iniciales.
-- **Vista de batalla 2.5D**: selector **Cenital / Isométrico** en la barra superior, rotación de cámara (botones de 45° o `Alt`+arrastrar), **desplazamiento libre por todo el mapa** (arrastrar con botón derecho o central) y **zoom libre 45 %–350 %** con rueda del ratón centrado en el cursor o botones. Áreas de suelo, zonas de aviso, líneas de rango y clics se proyectan sobre el terreno, y las unidades y obstáculos se dibujan con volumen vertical ordenado por profundidad.
+- **Vista de batalla 2.5D**: selector **Cenital / Isométrico** en la barra superior, rotación de cámara (botones de 45° o `Alt`+arrastrar), **desplazamiento libre por todo el mapa** (arrastrar con botón derecho o central, flechas del teclado o **minimapa clicable**), **doble clic en una unidad para centrar la cámara** y **zoom libre 45 %–350 %** con rueda del ratón centrado en el cursor o botones. Áreas de suelo, zonas de aviso, líneas de rango y clics se proyectan sobre el terreno, y las unidades y obstáculos se dibujan con volumen vertical ordenado por profundidad.
 - **Gráficos y efectos procedurales**: terreno con grano, hierba animada, círculo rúnico y luciérnagas; fichas de unidad con bisel metálico, cuerpo isométrico con capa, tabardo, hombreras y gemas de clase, animaciones de caminar/atacar/impacto, auras de escudo/CC/casteo, proyectiles estilizados por tipo (flecha, fuego, escarcha, sagrado, naturaleza, arcano), explosiones con ondas y chispas, curas con motas y textos flotantes con «pop». Todo generado en canvas, sin assets externos.
-- **Resumen de batalla en vivo y panel lateral ocultable**: panel derecho con totales por equipo y por jugador (daño, DPS, curación, HPS, daño recibido, DTPS, bajas, CC aplicado y desglose por habilidad con iconos, lanzamientos e impactos). El botón **Resumen** de la barra superior (o el botón del panel) oculta/muestra todo el panel lateral para ampliar el campo de batalla.
+- **Resumen de batalla en vivo y panel lateral ocultable**: panel derecho con pestañas **Resumen / Unidades / Registro** (estado persistido), filtros **Ambos / Mi equipo / Rival**, orden por daño, DPS, curación, recibido o nombre, y totales por equipo y por jugador: daño, **DPS**, curación, **HPS**, **overheal**, daño recibido, **DTPS**, **escudos absorbidos**, bajas, CC aplicado y desglose por habilidad con iconos, lanzamientos e impactos. Incluye barras comparativas por jugador y métrica; el botón **Resumen** de la barra superior oculta/muestra todo el panel lateral para ampliar el campo de batalla.
+- **Builds de la comunidad**: 266 builds de 19 composiciones de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/) adaptadas a T7.0 e integradas en el editor con buscador y filtros por composición, contenido y rol; las sustituciones de objetos/habilidades se muestran en «Adaptada a T7.0». Fuente fijada por commit en `data/albion-builds.lock.json` y `data/generated/community-builds.json`.
+- **Códigos de build (`AZR1.…`)**: exporta e importa una build completa como texto corto desde el editor, con validación contra el dataset T7 al cargarla.
 - Interfaz RTS en tiempo real: selección múltiple, **grupos de control**, **feedback visual de órdenes**, órdenes de movimiento/ataque/ataque-movimiento, habilidades Q/W/E/R/D/F/1, canalizaciones, pausa y velocidad 2× en modo local.
 - Dos ritmos: **tiempo real** (pausa y 2× en local) y **por turnos WEGO** (ambos bandos planifican y se resuelven 2,0 s por turno).
-- **Calidad de vida**: biblioteca local para guardar/cargar equipos y builds, **comparador A/B** con IA, **replays deterministas** con importación/descarga y exportación de resultados en CSV.
+- **Calidad de vida**: biblioteca local para guardar/cargar equipos y builds, builds comunitarias de Muspelmheim, códigos de build compartibles, **comparador A/B** con IA, **replays deterministas** con importación/descarga y exportación de resultados en CSV.
 - **Pruebas automáticas de batallas y balance**: botón «Pruebas automáticas» en la app y programa de consola (`npm run sim`, `sim:quick`, `sim:check`, `sim:full`) que ejecuta baterías IA vs IA (PvP 5v5/10v10/20v20, jefes en 1vBoss/5vBoss/10vBoss/20vBoss y rondas por turnos) y reporta victorias, métricas y anomalías (ver [`docs/BALANCE.md`](docs/BALANCE.md)).
 - **Manual de instrucciones** dentro de la app (9 secciones) y en [`docs/MANUAL.md`](docs/MANUAL.md), además de una **batalla de ejemplo** guiada contra IA fácil.
 - Dos modos de juego: **vs IA** (editas ambos equipos) y **PvP online** por salas privadas con código y simulación determinista lockstep, en tiempo real o por turnos.
-- 100 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
+- 106 tests unitarios/de simulación + comprobación de dataset + build de producción + 4 pruebas E2E con Chrome real.
 
 > Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.
 
@@ -38,7 +40,7 @@ Cada release de GitHub incluye paquetes portables **sin necesidad de instalar No
 
 Descomprime el paquete, ejecuta el lanzador y se abrirá `http://127.0.0.1:8877` (interfaz + relay WebSocket para PvP online). El puerto se puede cambiar con `PORT`. Cada paquete incluye `LEEME.txt`, la documentación, la licencia del runtime de Node.js y el ejecutable para tu sistema; el proceso de publicación, CI y empaquetado local está en [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
-**Release actual:** `v0.2.0` — añade efectos y gráficos procedurales, cámara con desplazamiento libre y zoom 45 %–350 %, y el resumen de batalla lateral ocultable con DPS/HPS/DTPS y desglose por habilidad (ver [`CHANGELOG.md`](CHANGELOG.md)).
+**Release actual:** `v0.3.0` (Sprint A) — pestañas, filtros, orden, barras y métricas de overheal/escudos absorbidos en el resumen; cámara con flechas, doble clic y minimapa; códigos de build `AZR1.`; y 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0 (ver [`CHANGELOG.md`](CHANGELOG.md)).
 
 **Demo online estática (GitHub Pages):** https://jpeinadov.github.io/albion-zvz-rts/ — permite probar en el navegador los modos vs IA, jefes PvE, tutorial guiado, editor de builds, biblioteca, comparador A/B, replays, pruebas de balance y vista 2.5D. No incluye el relay WebSocket, así que el PvP online muestra un aviso y requiere descargar un paquete portable o ejecutar el servidor local.
 
@@ -76,8 +78,9 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket en el mismo 
 | `npm run data:sync` | Descarga `items.json`, `spells.json`, `localization.json`, `gamedata.json`, `mobs.json` y `transformations.json` del commit actual de ao-bin-dumps y actualiza `data/lock.json` |
 | `npm run data:build` | Compila el dataset T7 (`data/generated/albion.json`: objetos, jefes, transformaciones y hechizos) y el informe de soporte |
 | `npm run data:update` | `data:sync` + `data:build` |
-| `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (incluidos jefes, iconos locales y cambiaformas) |
-| `npm test` | 100 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen DPS/HPS/DTPS y habilidades, QoL y batería de balance) |
+| `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (incluidos jefes, iconos locales, cambiaformas y las 266 builds comunitarias adaptadas) |
+| `npm run builds:import` / `builds:refresh` | Importa las builds de `xescugc/albion-builds` fijadas en `data/albion-builds.lock.json` / actualiza al último commit de `main` y regenera `data/generated/community-builds.json` |
+| `npm test` | 106 tests (fórmulas, builds, combate, determinismo, simulación, turnos, jefes, mecánicas avanzadas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen DPS/HPS/DTPS/overheal/escudos y habilidades, códigos de build, builds comunitarias, QoL y batería de balance) |
 | `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Pruebas automáticas de batallas y balance por consola (ver [`docs/BALANCE.md`](docs/BALANCE.md)) |
 | `npm run validate` | `data:check` + typecheck + tests + build |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets (Windows x64, Linux x64, macOS arm64/x64) en `release/` con runtime Node incluido |
@@ -138,7 +141,11 @@ En la portada pulsa **Batalla de ejemplo** y elige **Tiempo real** o **Por turno
 | Rueda del ratón sobre el campo | Zoom libre de la cámara (45 %–350 %), manteniendo el punto bajo el cursor |
 | Arrastrar con botón derecho o botón central | Mover la cámara por cualquier parte del mapa (un clic derecho sin arrastre sigue siendo orden) |
 | `Alt` + arrastrar | Girar la cámara en vista isométrica (arrastre horizontal continuo) |
+| `←` `↑` `→` `↓` | Desplazar la cámara por el mapa (10 % del viewport por pulsación) |
+| Doble clic en una unidad | Centrar la cámara en esa unidad |
+| Minimapa (esquina inferior derecha) | Clic o arrastre para centrar la cámara; muestra unidades vivas y el encuadre actual |
 | Botón **Resumen** (barra superior) | Mostrar u ocultar el panel lateral de resumen de batalla |
+| Pestañas del panel lateral | **Resumen** (métricas en vivo), **Unidades** (roster y órdenes por turnos), **Registro** (combate) |
 | `Espacio` | Pausa (solo tiempo real vs IA) |
 | `Enter` | Finalizar turno (modo por turnos) |
 | `Esc` | Cancelar apuntado |
@@ -204,16 +211,16 @@ El servidor **no ejecuta la lógica de combate**: solo valida equipos, gestiona 
 ## Arquitectura
 
 ```
-scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
+scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, import-albion-builds.mjs, balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
 docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md, ROADMAP.md (índice en docs/README.md)
 .github/            workflows/ci.yml (push/PR), release.yml (tags v* → releases multiSO) y pages.yml (demo estática en GitHub Pages)
-data/               lock.json, raw/ (ignorado), generated/albion.json + build-report.json
+data/               lock.json, albion-builds.lock.json, raw/ (ignorado), generated/albion.json + community-builds.json + build-report.json
 server/             relay WebSocket + servidor estático de producción (--serve [--open])
-src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones)
-src/engine/         núcleo determinista: stats, builds, presets, spellmath, world, ai, bossai, bosses, balance, storage, compare, maps
+src/data/           tipos y acceso al dataset (items, spells, reglas, jefes, transformaciones) y builds comunitarias (community.ts)
+src/engine/         núcleo determinista: stats, builds, buildShare, presets, spellmath, world, ai, bossai, bosses, balance, storage, compare, maps
 src/net/            NetClient (salas) y LockstepSession
-src/ui/             MainMenu, TeamBuilder, BuildEditor, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, BattleSummaryPanel, camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
-tests/              builds, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, qol, balance (vitest)
+src/ui/             MainMenu, TeamBuilder, BuildEditor, CommunityBuildsModal, BuildCodeModal, BossPicker, CompareModal, BalanceModal, ReplayModal, LibraryModals, NetLobby, BattleScreen, BattleCanvas, BattleMinimap, BattleSummaryPanel, camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
+tests/              builds, buildshare, community, rules, simulation, turns, maps, bosses, mechanics, telegraph, targeting-casting, timings, camera, summary, qol, balance (vitest)
 ```
 
 Separación clave: **el motor (`src/engine`) no depende de React**. `World` recibe un estado inicial y comandos; el renderizado lee su estado. La IA y el jugador emiten los mismos comandos.
@@ -249,7 +256,7 @@ npm run e2e:features   # biblioteca, comparador A/B, 1vBoss, iconos, grupos, fee
 npm run sim:check      # batería automática de batallas y balance (sin errores ni avisos en CI)
 ```
 
-`e2e:features` comprueba guardar/cargar equipos y builds, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, que los iconos de hechizo se sirven desde `render.albiononline.com/v1/spell`, los grupos de control (`Ctrl+1`/`Mayús+1`), el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
+`e2e:features` comprueba guardar/cargar equipos y builds, la biblioteca comunitaria de Albion Builds · Muspelmheim (266 builds, búsqueda de «patas de oso» y enlace a la página original), los códigos de build `AZR1.`, el comparador A/B con 3 semillas, un encuentro 1vBoss contra Azaryon, los iconos oficiales de hechizo, los grupos de control (`Ctrl+1`/`Mayús+1`), los filtros del resumen (Mi equipo), el minimapa y las flechas de cámara, el aviso de feedback de órdenes, la reproducción de un replay con resultado y los botones de exportación. Por defecto usa Google Chrome de macOS; se puede ajustar con `CHROME_PATH`.
 
 En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:check` en cada push/PR, `.github/workflows/release.yml` empaqueta Windows/Linux/macOS y publica la GitHub Release con checksums al subir un tag `v*`, y `.github/workflows/pages.yml` valida, compila con `VITE_BASE=./ VITE_STATIC_DEMO=1` y despliega la demo estática en GitHub Pages. Guía completa: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
@@ -266,5 +273,6 @@ En GitHub, `.github/workflows/ci.yml` ejecuta `npm run validate` y `npm run sim:
 - Datos del juego: comunidad [ao-data/ao-bin-dumps](https://github.com/ao-data/ao-bin-dumps), generados desde Albion Online. Albion Online es propiedad de Sandbox Interactive GmbH.
 - Fórmulas y referencias de mecánicas contrastadas con [All Things Albion](https://allthingsalbion.com/mechanics/), que documenta las fórmulas del cliente sobre los mismos volcados.
 - Iconos de objeto y de hechizo: servicios de render de Albion Online (`render.albiononline.com`); respaldo de hechizos e iconos de jefes: `icons.allthingsalbion.com` (retratos de jefes descargados y servidos localmente en `public/bosses/`); si no hay red se muestran iniciales.
+- Builds comunitarias: **[Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/)** ([repositorio](https://github.com/xescugc/albion-builds), commit fijado en `data/albion-builds.lock.json`). Se importan 266 builds de 19 composiciones adaptadas a T7.0 (objetos normalizados y habilidades validadas; las sustituciones quedan indicadas en la app). Todo el mérito de las builds originales es de la guild Muspelmheim / @xescugc; consulta su página para la versión original y completa.
 - Código fuente y documentación: uso educativo, sin licencia permisiva explícita mientras no se añada un `LICENSE`; si quieres abrirlo con una licencia (MIT, Apache-2.0, etc.) basta con añadir el archivo y referenciarlo aquí.
 - Paquetes portables: incluyen el runtime oficial de Node.js (licencia MIT y avisos incluidos en `node/LICENSE`) y la dependencia `ws` (MIT, incluida en el paquete), además de los avisos y atribuciones anteriores. No se redistribuyen los ficheros crudos de `ao-bin-dumps` (`data/raw/`), solo el dataset compilado T7.

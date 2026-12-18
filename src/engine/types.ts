@@ -313,6 +313,10 @@ export interface AbilityStatTotals {
   name: string;
   damage: number;
   healing: number;
+  /** Curación desperdiciada por exceder la salud máxima del objetivo. */
+  overheal: number;
+  /** Daño absorbido por escudos aplicados con esta habilidad. */
+  shieldAbsorbed: number;
   casts: number;
   hits: number;
 }
@@ -328,6 +332,8 @@ export interface BattleSummaryRow {
   maxHp: number;
   damage: number;
   healing: number;
+  overheal: number;
+  shieldAbsorbed: number;
   damageTaken: number;
   kills: number;
   ccSeconds: number;
@@ -383,7 +389,7 @@ export interface UnitState {
   healLog: { sourceUnitId: string; at: number }[];
   /** Acumuladores de cargas pasivas */
   spellCharges: Record<string, { charges: number; updatedAt: number; max: number }>;
-  statsTotals: { damageDealt: number; damageTaken: number; healingDone: number; kills: number; ccAppliedSeconds: number; bySpell: Record<string, AbilityStatTotals> };
+  statsTotals: { damageDealt: number; damageTaken: number; healingDone: number; overheal: number; shieldAbsorbed: number; kills: number; ccAppliedSeconds: number; bySpell: Record<string, AbilityStatTotals> };
   deathAt?: number;
 }
 

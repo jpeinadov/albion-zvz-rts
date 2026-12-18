@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.2.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.3.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -38,8 +38,17 @@ Estado de partida: **v0.2.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 
 ## Secuencia recomendada
 
-1. **Sprint A (usabilidad + análisis inmediato)**: pestañas/orden/filtros del resumen, overhal/escudos absorbidos y gráficas de barras por jugador, atajos de cámara (flechas, doble clic, minimapa), código de build compartible.
+1. **Sprint A (usabilidad + análisis inmediato)** — ✅ **completado**: pestañas/orden/filtros del resumen con persistencia, overheal/escudos absorbidos y barras por jugador, atajos de cámara (flechas, doble clic, minimapa clicable), código de build compartible (`AZR1.`), e importación de las 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0.
 2. **Sprint B (jugabilidad)**: pathfinding/obstáculos y formación, cola de órdenes con `Mayús`, posturas/prioridades de objetivo, audio procedural básico.
 3. **Sprint C (análisis avanzado + contenido)**: timeline sincronizada con replay y heatmap, comparador A/B con varias semillas e informe exportable, mapa nuevo + modo de objetivo, jefes con fases.
+
+### Estado del Sprint A
+
+- [x] Pestañas del panel lateral (`Resumen / Unidades / Registro`) y preferencias de resumen (filtro y orden) persistidas.
+- [x] Overheal y escudos absorbidos por jugador y por habilidad en el motor, el resumen y los tests.
+- [x] Barras comparativas de daño/curación/recibido por jugador y definiciones de DPS/HPS/DTPS.
+- [x] Cámara: flechas, doble clic para centrar y minimapa clicable con polígono de encuadre.
+- [x] Código de build `AZR1.` con copiar/importar y validación T7.
+- [x] Builds comunitarias de Albion Builds · Muspelmheim importadas, filtrables y referenciadas con enlace.
 
 Cada sprint debería cerrarse con pruebas unitarias nuevas, `npm run validate`, `npm run sim:check`, E2E sin errores de consola, actualización de `CHANGELOG.md`/manual y nueva release con tag `vX.Y.Z`.

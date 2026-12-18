@@ -131,6 +131,37 @@ ok(timedActives > 300, 'Muy pocas habilidades activas con recastdelay numérico:
 ok(channelNodes > 50, 'Muy pocos hechizos con canalización: ' + channelNodes);
 const dataErrors = data.support.issues.filter((i) => i.level === 'error');
 ok(dataErrors.length === 0, 'El compilador reportó ' + dataErrors.length + ' errores');
+// Builds comunitarias de Albion Builds · Muspelmheim (importadas y adaptadas a T7).
+let communityComps = 0;
+let communityBuildsCount = 0;
+try {
+  const cLock = JSON.parse(await readFile(path.join(ROOT, 'data', 'albion-builds.lock.json'), 'utf8'));
+  const community = JSON.parse(await readFile(path.join(ROOT, 'data', 'generated', 'community-builds.json'), 'utf8'));
+  ok(community.source?.page === 'https://xescugc.github.io/albion-builds/', 'community-builds: falta el enlace a la página original');
+  ok(community.source?.repository === 'https://github.com/xescugc/albion-builds', 'community-builds: falta el repositorio de origen');
+  ok(community.source?.commit === cLock.commit, 'community-builds: el commit no coincide con data/albion-builds.lock.json');
+  ok(community.source?.rawSha256 === cLock.rawSha256, 'community-builds: el hash de la fuente no coincide con el lock');
+  communityComps = community.comps?.length ?? 0;
+  ok(communityComps >= 15, 'community-builds: faltan composiciones (' + communityComps + ')');
+  for (const comp of community.comps ?? []) {
+    ok(comp.builds?.length > 0, 'community-builds: composición vacía ' + comp.id);
+    for (const entry of comp.builds ?? []) {
+      communityBuildsCount++;
+      const b = entry.build;
+      if (!b) { errors.push('community-builds: build ausente en ' + entry.id); continue; }
+      for (const slot of ['weapon', 'offhand', 'head', 'armor', 'shoes', 'cape', 'potion', 'food']) {
+        if (b[slot] && !itemIds.has(b[slot])) errors.push('community-builds: objeto inexistente en ' + entry.id + ' -> ' + b[slot]);
+      }
+      for (const [k, sid] of Object.entries(b.abilities ?? {})) {
+        if (sid && (!data.spells[sid] || data.spells[sid].support === 'unsupported')) errors.push('community-builds: habilidad inválida en ' + entry.id + ' (' + k + '): ' + sid);
+      }
+      if (entry.errors?.length) errors.push('community-builds: ' + entry.id + ' tiene errores de importación');
+    }
+  }
+  ok(community.stats?.builds === communityBuildsCount, 'community-builds: stats.builds no coincide con el total');
+} catch (err) {
+  errors.push('No se pudieron validar las builds comunitarias: ' + (err?.message ?? err));
+}
 const rawDir = path.join(ROOT, 'data', 'raw');
 const rawCheck = [];
 for (const f of Object.keys(lock.files)) {
@@ -152,6 +183,7 @@ const report = {
   weaponsBySupport: Object.values(data.items.weapons).reduce((acc, w) => { acc[w.support.level] = (acc[w.support.level] ?? 0) + 1; return acc; }, {}),
   totalItemCount: itemIds.size,
   spellClosure: spellIds.length,
+  communityBuilds: { comps: communityComps, builds: communityBuildsCount },
   timing: { activeSpellsWithCooldownField: timedActives, channelNodes },
   rawCheck,
   warnings,

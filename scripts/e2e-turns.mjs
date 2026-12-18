@@ -43,6 +43,8 @@ await clickText(t, 'Por turnos', '.tutorial-choice');
 await t.waitForSelector('.battle-screen');
 await t.waitForSelector('.tutorial-panel');
 console.log('Tutorial por turnos:', await t.$eval('.turn-pill', (e) => e.textContent.replace(/\s+/g, ' ').trim()));
+await t.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
+await new Promise((r) => setTimeout(r, 200));
 const cbox = await t.$eval('canvas.battle-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
 const rosterRow = await t.$('.battle-side .side-section .roster-row');
 await rosterRow.click();

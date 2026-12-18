@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildProjection, clampPan, clampZoom, DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, normalizeYaw,
-  zoomViewAt, type BattleView,
+  panViewByScreen, zoomViewAt, type BattleView,
 } from '../src/ui/camera';
 
 const W = 38, H = 26, CW = 1200, CH = 800;
@@ -128,6 +128,25 @@ describe('cámara de batalla: proyección cenital e isométrica', () => {
     // El zoom se limita al rango permitido.
     expect(zoomViewAt(view, W, H, 99, sx, sy, CW, CH, 1).zoom).toBe(MAX_ZOOM);
     expect(zoomViewAt(view, W, H, 0.01, sx, sy, CW, CH, 1).zoom).toBe(MIN_ZOOM);
+  });
+
+  it('desplaza la cámara con las flechas en la dirección de la pantalla', () => {
+    // En cenital, pulsar derecha mueve el foco hacia +X (el contenido se desplaza a la izquierda).
+    const right = panViewByScreen(DEFAULT_BATTLE_VIEW, W, H, CW * 0.1, 0, CW, CH, 1);
+    expect(right.panX).toBeGreaterThan(0.5);
+    expect(right.panY).toBeCloseTo(0, 5);
+    const down = panViewByScreen(DEFAULT_BATTLE_VIEW, W, H, 0, CH * 0.1, CW, CH, 1);
+    expect(down.panY).toBeGreaterThan(0.5);
+    const left = panViewByScreen(DEFAULT_BATTLE_VIEW, W, H, -CW * 0.1, 0, CW, CH, 1);
+    expect(left.panX).toBeLessThan(-0.5);
+    // En isométrico el desplazamiento se hace en el plano girado, pero siempre se mueve el foco.
+    const isoView = iso(45);
+    const isoRight = panViewByScreen(isoView, W, H, CW * 0.1, 0, CW, CH, 1);
+    expect(Math.hypot(isoRight.panX, isoRight.panY)).toBeGreaterThan(0.5);
+    // No se sale de los límites del mapa aunque se pulse muchas veces.
+    let v = isoView;
+    for (let i = 0; i < 100; i++) v = panViewByScreen(v, W, H, CW * 0.2, 0, CW, CH, 1);
+    expect(v.panX).toBeLessThanOrEqual(W / 2 + 1e-9);
   });
 
   it('normaliza el giro y limita el zoom', () => {

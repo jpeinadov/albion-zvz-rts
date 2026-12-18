@@ -106,8 +106,30 @@ const buildRows = await page.$$eval('.library-modal .library-row', (els) => els.
 assert(buildRows.some((t) => t.includes('Build E2E')), 'build listada');
 await page.evaluate(() => [...document.querySelectorAll('.library-modal .library-row .btn.primary')][0]?.click());
 await sleep(200);
+// Comunidad Muspelmheim y código de build AZR1.
+assert(await clickButton('Comunidad'), 'abrir builds comunitarias');
+await page.waitForSelector('.community-modal', { timeout: 5000 });
+const communityTotal = await page.$eval('.community-summary strong', (e) => e.textContent);
+assert(communityTotal === '266', '266 builds comunitarias: ' + communityTotal);
+await page.type('.community-search input', 'patas de oso');
+await sleep(250);
+const communityRows = await page.$$eval('.community-row', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+assert(communityRows.length > 0 && communityRows[0].includes('Patas de oso'), 'búsqueda comunitaria de patas de oso');
+const communitySource = await page.$eval('.community-modal .modal-header a', (e) => e.getAttribute('href'));
+assert(communitySource === 'https://xescugc.github.io/albion-builds/', 'enlace a la página original de Albion Builds');
+await page.evaluate(() => [...document.querySelectorAll('.community-row .btn.primary')][0]?.click());
+await sleep(300);
+const communityNotice = await page.$eval('.lib-notice', (e) => e.textContent);
+assert(communityNotice.includes('Muspelmheim'), 'build comunitaria cargada en el editor');
+assert(await clickButton('Código'), 'abrir código de build');
+await page.waitForSelector('.code-modal', { timeout: 3000 });
+const buildCode = await page.$eval('.code-modal textarea', (e) => e.value);
+assert(buildCode.startsWith('AZR1.'), 'código de build AZR1 generado');
+await page.evaluate(() => [...document.querySelectorAll('.code-modal .modal-footer button')].find((b) => b.textContent?.includes('Cerrar'))?.click());
+await sleep(150);
 await page.evaluate(() => [...document.querySelectorAll('.build-editor .modal-footer button')].find((b) => b.textContent?.includes('Cancelar'))?.click());
 await sleep(200);
+console.log('OK comunidad y código de build:', communityRows[0].slice(0, 60), '·', buildCode.slice(0, 18) + '…');
 console.log('OK biblioteca de builds:', buildRows[0].slice(0, 70));
 
 // Comparador A/B (3 semillas).
@@ -134,6 +156,21 @@ await page.screenshot({ path: '/tmp/zvz-feat-boss-lobby.png' });
 assert(await clickButton('Iniciar encuentro contra el jefe'), 'iniciar 1vBoss');
 await page.waitForSelector('.battle-screen', { timeout: 10000 });
 await sleep(1500);
+assert((await page.$('.summary-panel')) !== null, 'panel de resumen visible por defecto');
+assert((await page.$('.battle-minimap')) !== null, 'minimapa visible');
+// Filtros del resumen (Mi equipo) y persistencia de preferencias.
+await page.evaluate(() => [...document.querySelectorAll('.sum-filter button')].find((b) => b.textContent?.includes('Mi equipo'))?.click());
+await sleep(150);
+assert((await page.$$('.sum-team')).length === 1, 'filtro Mi equipo deja un solo equipo');
+assert((await page.evaluate(() => localStorage.getItem('albion-zvz-summary-prefs-v1')))?.includes('mine'), 'preferencias del resumen persistidas');
+// Flechas del teclado mueven la cámara (cambia el polígono visible del minimapa).
+const polyBefore = await page.$eval('.battle-minimap polygon', (e) => e.getAttribute('points'));
+await page.keyboard.press('ArrowRight');
+await sleep(200);
+const polyAfter = await page.$eval('.battle-minimap polygon', (e) => e.getAttribute('points'));
+assert(polyBefore !== polyAfter, 'las flechas desplazan la cámara');
+await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
+await sleep(200);
 assert((await page.$$('.roster-row.boss')).length === 1, 'fila de jefe en el roster');
 const matchTitle = await page.$eval('.bt-match strong', (e) => e.textContent);
 assert(matchTitle.includes('1 vs Jefe') && matchTitle.includes('Azaryon'), 'título del encuentro: ' + matchTitle);

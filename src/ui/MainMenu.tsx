@@ -89,6 +89,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
       </main>
       <footer className="menu-footer">
         <span>Fuente: {src.repository.replace('https://github.com/', 'github.com/')} @ {src.commit.slice(0, 10)} · {src.commitDate?.slice(0, 10) ?? 's/f'} · {src.commitMessage}</span>
+        <span>Builds comunitarias: <a className="inline-link" href="https://xescugc.github.io/albion-builds/" target="_blank" rel="noreferrer">Albion Builds · Muspelmheim</a></span>
         <span>Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.</span>
       </footer>
       {showInfo && <DataInfoModal onClose={() => setShowInfo(false)} />}
@@ -190,6 +191,10 @@ function DataInfoModal({ onClose }: { onClose: () => void }) {
             <div className="data-counts">
               {Object.entries(counts).map(([k, v]) => <span key={k}><strong>{v}</strong> {k}</span>)}
             </div>
+          </section>
+          <section>
+            <h3>Builds comunitarias</h3>
+            <p>El editor incluye 266 builds de 19 composiciones de <a className="inline-link" href="https://xescugc.github.io/albion-builds/" target="_blank" rel="noreferrer">Albion Builds · Muspelmheim</a>, adaptadas a T7.0 y validadas contra el dataset. Las sustituciones de objetos/habilidades se indican en la propia biblioteca comunitaria. Fuente y créditos originales en su página y repositorio.</p>
           </section>
           <section>
             <h3>Cobertura del intérprete</h3>

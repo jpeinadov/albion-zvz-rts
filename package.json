@@ -1,7 +1,7 @@
 {
   "name": "albion-zvz-rts",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Simulador táctico RTS de batallas ZvZ de Albion Online con datos oficiales de ao-bin-dumps",
   "engines": {
@@ -17,6 +17,8 @@
     "data:build": "node scripts/build-data.mjs",
     "data:update": "node scripts/sync-data.mjs && node scripts/build-data.mjs",
     "data:check": "node scripts/check-data.mjs",
+    "builds:import": "node scripts/import-albion-builds.mjs",
+    "builds:refresh": "node scripts/import-albion-builds.mjs --refresh",
     "typecheck": "tsc --noEmit --pretty false",
     "test": "vitest run",
     "test:watch": "vitest",

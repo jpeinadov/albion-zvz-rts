@@ -7,5 +7,5 @@ export default defineConfig({
   base: process.env.VITE_BASE || '/',
   server: { port: 5173, host: '127.0.0.1' },
   preview: { port: 4173, host: '127.0.0.1' },
-  build: { target: 'es2022', chunkSizeWarningLimit: 3500 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 4200 },
 });

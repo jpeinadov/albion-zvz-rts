@@ -33,10 +33,11 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 100 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, QoL y batería de balance |
+| `npm test` | 106 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
+| `npm run builds:import` / `builds:refresh` | Importa/actualiza las builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7 |
 | `npm run release:local` / `release:all` | Empaqueta release portable para el sistema anfitrión / todos los targets (ver `docs/PUBLISHING.md`) |
 
 ## 2. Pantalla de inicio
@@ -84,6 +85,11 @@ Pasos:
 4. Revisa la columna derecha: estadísticas T7, vista previa del motor y validación.
 5. Pulsa **Aplicar build**. Si hay errores, el botón permanece desactivado.
 
+Opciones adicionales del editor:
+
+- **Comunidad**: abre las **266 builds de 19 composiciones de [Albion Builds · Muspelmheim](https://xescugc.github.io/albion-builds/)** adaptadas a T7.0. Incluye buscador por arma/rol/compos/contenido y filtros por composición, contenido y rol. El desplegable «Adaptada a T7.0 (N ajustes)» detalla los objetos o habilidades sustituidos (por ejemplo, comida o poción no disponibles en T7, o armas de T8/T9 normalizadas a T7.0). La fuente está fijada por commit en `data/albion-builds.lock.json` y el conector se actualiza con `npm run builds:import` / `npm run builds:refresh`.
+- **Código**: genera un código corto `AZR1.…` con toda la build (objetos y habilidades) para copiarlo y compartirlo; en la misma ventana puedes pegar un código y cargarlo. Al importar se valida contra el dataset T7 y se rechaza si algún objeto o habilidad no es válido.
+
 La validación impide:
 
 - Arma a dos manos con mano secundaria.
@@ -114,14 +120,14 @@ Los puntos de color junto a las habilidades indican fidelidad: verde = Fiel, ám
 - Línea discontinua blanca: destino de las unidades seleccionadas.
 - Líneas y aros dorados o rojizos: órdenes preparadas en modo por turnos.
 - Círculo claro alrededor de las unidades seleccionadas.
-- **Vista isométrica**: el terreno se inclina y se comprime en profundidad; las unidades y obstáculos muestran volumen vertical y se ordenan por profundidad, mientras que las sombras, áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el plano del suelo. Las fichas de unidad siguen siendo seleccionables con clic o caja de selección en pantalla. La cámara se gira con los botones 45° o con `Alt`+arrastrar, se **desplaza libremente por el mapa** arrastrando con el botón derecho o central, y se acerca/aleja con la rueda del ratón (hacia el punto bajo el cursor) o los botones de zoom (45 %–350 %). El botón de enfocar restablece centro, giro y zoom.
-- **Resumen de batalla lateral (ocultable)**: en el panel derecho se muestra un resumen en vivo por equipo y por jugador con **daño**, **DPS** (daño / tiempo de combate), **curación**, **HPS** (curación / tiempo de combate), **daño recibido**, **DTPS** (daño recibido / tiempo de combate), bajas y CC aplicado. Al hacer clic en un jugador se despliega su desglose por habilidad (icono, daño/curación, lanzamientos e impactos); las barras e importes se actualizan durante la batalla. El botón **Resumen** de la barra superior oculta o muestra todo el panel lateral para ganar espacio de campo.
+- **Vista isométrica**: el terreno se inclina y se comprime en profundidad; las unidades y obstáculos muestran volumen vertical y se ordenan por profundidad, mientras que las sombras, áreas de suelo, zonas de aviso, líneas de rango, enlaces y clics se proyectan sobre el plano del suelo. Las fichas de unidad siguen siendo seleccionables con clic o caja de selección en pantalla. La cámara se gira con los botones 45° o con `Alt`+arrastrar, se **desplaza libremente por el mapa** arrastrando con el botón derecho o central, con las **flechas del teclado** o con el **minimapa**, y se acerca/aleja con la rueda del ratón (hacia el punto bajo el cursor) o los botones de zoom (45 %–350 %). Un **doble clic sobre una unidad** centra la cámara en ella; el botón de enfocar restablece centro, giro y zoom. El **minimapa** (esquina inferior derecha) muestra el mapa completo, obstáculos, unidades vivas, foco y polígono visible, y permite hacer clic o arrastrar para mover la cámara.
+- **Resumen de batalla lateral (ocultable y con pestañas)**: el panel derecho tiene tres pestañas persistidas: **Resumen**, **Unidades** y **Registro**. En Resumen se muestran totales por equipo y por jugador con **daño**, **DPS** (daño / tiempo de combate), **curación eficaz**, **HPS**, **overheal** (curación desperdiciada), **daño recibido**, **DTPS**, **escudos absorbidos**, bajas y CC aplicado, además de barras comparativas por métrica. Puedes filtrar por **Ambos / Mi equipo / Rival** y ordenar por daño, DPS, curación, recibido o nombre (preferencias guardadas en `localStorage`). Al hacer clic en un jugador se despliega su desglose por habilidad (icono, daño, curación eficaz, escudos absorbidos, overheal, lanzamientos e impactos). El botón **Resumen** de la barra superior oculta o muestra todo el panel lateral para ganar espacio de campo.
 
 ### Paneles
 
-- **Tu equipo / Equipo rival** (derecha): salud, daño acumulado y estado. Clic en una tarjeta para seleccionar esa unidad.
-- **Órdenes preparadas** (solo por turnos): lista de órdenes en cola.
-- **Registro de combate**: bajas y eventos; pulsa «Mostrar».
+- **Tu equipo / Equipo rival** (pestaña Unidades): salud, daño acumulado y estado. Clic en una tarjeta para seleccionar esa unidad.
+- **Órdenes preparadas** (solo por turnos, pestaña Unidades): lista de órdenes en cola.
+- **Registro de combate** (pestaña Registro): bajas y eventos; pulsa «Mostrar».
 - **Ficha de unidad** (abajo izquierda): build, salud, energía, armadura, resistencia mágica, resistencia a CC, velocidad y estados activos.
 - **Barra de habilidades** (abajo centro): Q W E del arma, R pecho, D casco, F botas, 1 poción. El número grande es el enfriamiento restante; arriba a la derecha se muestra el coste de energía en ⚡. Un botón deshabilitado o atenuado no está disponible.
 - **Resumen** (abajo derecha): seleccionadas/vivas, daño infligido, curación y órdenes preparadas.
@@ -154,7 +160,11 @@ Al pulsar una habilidad que requiere objetivo, la barra de estado indica el tipo
 | Rueda del ratón sobre el campo | Zoom libre de la cámara (45 %–350 %), manteniendo el punto bajo el cursor. |
 | Arrastrar con botón derecho o botón central | Mover la cámara por cualquier parte del mapa (un clic derecho sin arrastre sigue siendo orden). |
 | `Alt` + arrastrar | Girar la cámara en vista isométrica (arrastre horizontal continuo). |
+| `←` `↑` `→` `↓` | Desplazar la cámara por el mapa (10 % del viewport por pulsación). |
+| Doble clic en una unidad | Centrar la cámara en esa unidad. |
+| Minimapa (inferior derecha) | Clic o arrastre para mover la cámara; muestra unidades vivas, obstáculos y encuadre visible. |
 | Botón **Resumen** (barra superior) | Ocultar o mostrar el panel lateral de resumen de batalla. |
+| Pestañas del panel lateral | **Resumen** (métricas), **Unidades** (roster/órdenes) y **Registro** (combate); la pestaña activa se recuerda. |
 
 Las órdenes se aplican a todas las unidades seleccionadas. Las que no tengan la habilidad, estén en enfriamiento, sin energía o no puedan actuar simplemente la ignoran.
 

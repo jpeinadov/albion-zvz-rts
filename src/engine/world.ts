@@ -193,7 +193,7 @@ export class World {
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
       foodSource: food ? consumableSource(food.id, 'food') : null, passives: load.passives, listeners: [],
       statuses: [], casting: null, damageLog: [], healLog: [], spellCharges: {},
-      statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
+      statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, overheal: 0, shieldAbsorbed: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
     };
   }
 
@@ -432,7 +432,7 @@ export class World {
     const key = spellId || 'name:' + (name || 'Otros');
     let rec = unit.statsTotals.bySpell[key];
     if (!rec) {
-      rec = { spellId: spellId || key, name: name || 'Otros', damage: 0, healing: 0, casts: 0, hits: 0 };
+      rec = { spellId: spellId || key, name: name || 'Otros', damage: 0, healing: 0, overheal: 0, shieldAbsorbed: 0, casts: 0, hits: 0 };
       unit.statsTotals.bySpell[key] = rec;
     } else if (name && (!rec.name || rec.name === rec.spellId)) {
       rec.name = name;
@@ -474,6 +474,13 @@ export class World {
       const take = Math.min(sh.shield.remaining, remaining);
       sh.shield.remaining -= take;
       remaining -= take;
+      if (take > 0 && sh.sourceUnitId) {
+        const shieldOwner = this.get(sh.sourceUnitId);
+        if (shieldOwner) {
+          shieldOwner.statsTotals.shieldAbsorbed += take;
+          this.abilityStat(shieldOwner, sh.spellId || '', sh.spellName || 'Escudo').shieldAbsorbed += take;
+        }
+      }
       if (remaining <= 0) break;
     }
     const depleted = target.statuses.filter((s) => s.kind === 'shield' && s.shield && s.shield.remaining <= 0);
@@ -682,12 +689,17 @@ export class World {
     if (counts) target.healLog.push({ sourceUnitId: healer.id, at: this.time });
     const maxHp = this.effectiveMaxHealth(target);
     const actual = Math.min(amount, maxHp - target.hp);
+    const overhealAmount = Math.max(0, amount - actual);
+    const healStat = this.abilityStat(healer, opts.spellId ?? '', opts.spellName && opts.spellName !== ' ' ? opts.spellName : 'Curación');
+    if (amount > 0) healStat.hits += 1;
+    if (overhealAmount > 0) {
+      healer.statsTotals.overheal += overhealAmount;
+      healStat.overheal += overhealAmount;
+    }
     if (actual > 0) {
       target.hp += actual;
       healer.statsTotals.healingDone += actual;
-      const healStat = this.abilityStat(healer, opts.spellId ?? '', opts.spellName && opts.spellName !== ' ' ? opts.spellName : 'Curación');
       healStat.healing += actual;
-      healStat.hits += 1;
       this.floatingText(target.pos, '+' + Math.round(actual), '#8ef0b0');
       if (actual >= 15 && Math.abs(target.pos.x - healer.pos.x) + Math.abs(target.pos.y - healer.pos.y) < 30) {
         this.oval('burst', target.pos, 0.45, { radius: 0.9, color: '#6fe39a' });
@@ -2264,7 +2276,7 @@ export class World {
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),
       order: 'idle', moveTarget: null, attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0,
       abilities: abilities as any, foodSource: null, passives: [], listeners: [], statuses: [], casting: null, damageLog: [], healLog: [],
-      spellCharges: {}, statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
+      spellCharges: {}, statsTotals: { damageDealt: 0, damageTaken: 0, healingDone: 0, overheal: 0, shieldAbsorbed: 0, kills: 0, ccAppliedSeconds: 0, bySpell: {} },
     };
   }
 
@@ -2726,14 +2738,16 @@ export class World {
       const damageTaken = Math.round(u.statsTotals.damageTaken);
       const abilities: AbilityStatTotals[] = Object.values(u.statsTotals.bySpell)
         .map((a) => ({
-          spellId: a.spellId, name: a.name, damage: Math.round(a.damage), healing: Math.round(a.healing), casts: a.casts, hits: a.hits,
+          spellId: a.spellId, name: a.name, damage: Math.round(a.damage), healing: Math.round(a.healing),
+          overheal: Math.round(a.overheal), shieldAbsorbed: Math.round(a.shieldAbsorbed), casts: a.casts, hits: a.hits,
         }))
-        .filter((a) => a.damage > 0 || a.healing > 0 || a.casts > 0)
-        .sort((a, b) => (b.damage + b.healing) - (a.damage + a.healing) || b.casts - a.casts || a.name.localeCompare(b.name));
+        .filter((a) => a.damage > 0 || a.healing > 0 || a.overheal > 0 || a.shieldAbsorbed > 0 || a.casts > 0)
+        .sort((a, b) => (b.damage + b.healing + b.shieldAbsorbed) - (a.damage + a.healing + a.shieldAbsorbed) || b.casts - a.casts || a.name.localeCompare(b.name));
       return {
         unitId: u.id, team: u.team, name: u.displayName, weapon: u.build.weapon, isBoss: !!u.isBoss,
         alive: u.alive, hp: Math.round(u.hp), maxHp: Math.round(this.effectiveMaxHealth(u)),
         damage, healing, damageTaken, kills: u.statsTotals.kills,
+        overheal: Math.round(u.statsTotals.overheal), shieldAbsorbed: Math.round(u.statsTotals.shieldAbsorbed),
         ccSeconds: Math.round(u.statsTotals.ccAppliedSeconds * 10) / 10,
         dps: damage / elapsed, hps: healing / elapsed, dtps: damageTaken / elapsed,
         abilities,

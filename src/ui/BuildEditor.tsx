@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { BookMarked, Check, FolderOpen, Save, Sparkles, X } from 'lucide-react';
 import { saveBuildToLibrary } from '../engine/storage';
 import { BuildLibraryModal, SaveNameModal } from './LibraryModals';
+import { CommunityBuildsModal } from './CommunityBuildsModal';
+import { BuildCodeModal } from './BuildCodeModal';
 import { branchLabel, items, spellName } from '../data';
 import { armorPassiveGroups, chooseItem, validateBuild } from '../engine/builds';
 import { computeBuildStats, type BuiltLoadout } from '../engine/stats';
@@ -84,6 +86,8 @@ export function BuildEditor({ build, onChange, onClose, title = 'Editor de build
   const [draft, setDraft] = useState<Build>(() => JSON.parse(JSON.stringify(build)));
   const [previewId, setPreviewId] = useState<string | null>(draft.abilities.e);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [libNotice, setLibNotice] = useState<string | null>(null);
   const issues = useMemo(() => validateBuild(draft), [draft]);
@@ -282,6 +286,8 @@ export function BuildEditor({ build, onChange, onClose, title = 'Editor de build
         <footer className="modal-footer library-footer">
           <div className="row gap">
             <button type="button" className="btn ghost small" onClick={() => setLibraryOpen(true)}><FolderOpen size={14} /> Cargar build</button>
+            <button type="button" className="btn ghost small" onClick={() => setCommunityOpen(true)} title="Builds de la comunidad de Albion Builds · Muspelmheim adaptadas a T7.0"><BookMarked size={14} /> Comunidad</button>
+            <button type="button" className="btn ghost small" onClick={() => setCodeOpen(true)} title="Compartir o importar una build mediante un código"><Sparkles size={14} /> Código</button>
             <button type="button" className="btn ghost small" disabled={errors.length > 0} title={errors.length > 0 ? 'Corrige los errores antes de guardar' : 'Guardar en la biblioteca local'} onClick={() => setSaveOpen(true)}><Save size={14} /> Guardar build</button>
           </div>
           {libNotice && <span className="muted small lib-notice">{libNotice}</span>}
@@ -299,6 +305,32 @@ export function BuildEditor({ build, onChange, onClose, title = 'Editor de build
               setLibNotice('Build «' + saved.name + '» cargada. Pulsa Aplicar build para usarla.');
             }}
             onClose={() => setLibraryOpen(false)}
+          />
+        )}
+        {communityOpen && (
+          <CommunityBuildsModal
+            onLoad={(build, entry) => {
+              if (validateBuild(build).some((i) => i.level === 'error')) { setLibNotice('Esa build comunitaria no es válida con los datos actuales.'); return; }
+              const next = JSON.parse(JSON.stringify(build)) as Build;
+              next.name = next.name || entry.role;
+              setDraft(next);
+              setPreviewId(next.abilities.e);
+              setLibNotice('Build «' + (entry.role || next.name) + '» cargada desde la comunidad (Muspelmheim). Pulsa Aplicar build para usarla.');
+            }}
+            onClose={() => setCommunityOpen(false)}
+          />
+        )}
+        {codeOpen && (
+          <BuildCodeModal
+            current={draft}
+            onLoad={(build, notice) => {
+              if (validateBuild(build).some((i) => i.level === 'error')) { setLibNotice('El código contiene una build no válida con los datos actuales.'); return; }
+              setDraft(build);
+              setPreviewId(build.abilities.e);
+              setCodeOpen(false);
+              setLibNotice(notice);
+            }}
+            onClose={() => setCodeOpen(false)}
           />
         )}
         {saveOpen && (

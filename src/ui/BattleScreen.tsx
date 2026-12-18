@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataset, items, spellName, spells } from '../data';
-import { BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, PanelRightClose, PanelRightOpen, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Zap, ZoomIn, ZoomOut } from 'lucide-react';
+import { BarChart3, BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, PanelRightClose, PanelRightOpen, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Users, Zap, ZoomIn, ZoomOut } from 'lucide-react';
 import { AIController } from '../engine/ai';
 import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
@@ -10,6 +10,7 @@ import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnP
 import type { TurnSyncState } from '../net/client';
 import { BattleCanvas, type AimState } from './BattleCanvas';
 import { BattleSummaryPanel } from './BattleSummaryPanel';
+import { BattleMinimap } from './BattleMinimap';
 import { assetUrl } from './assetUrl';
 import { DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, ROTATE_STEP_DEG, ZOOM_STEP, clampZoom, normalizeYaw, type BattleView } from './camera';
 import { ItemIcon, SpellIcon, SupportBadge } from './icons';
@@ -131,6 +132,16 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const [hoverUnitId, setHoverUnitId] = useState<string | null>(null);
   const [view, setView] = useState<BattleView>(DEFAULT_BATTLE_VIEW);
   const [sideOpen, setSideOpen] = useState(true);
+  const [sideTab, setSideTabState] = useState<'summary' | 'units' | 'log'>(() => {
+    try {
+      const saved = localStorage.getItem('albion-zvz-side-tab-v1');
+      return saved === 'units' || saved === 'log' || saved === 'summary' ? saved : 'summary';
+    } catch { return 'summary'; }
+  });
+  const setSideTab = (tab: 'summary' | 'units' | 'log') => {
+    setSideTabState(tab);
+    try { localStorage.setItem('albion-zvz-side-tab-v1', tab); } catch { /* sin almacenamiento */ }
+  };
   const [orderFeedback, setOrderFeedback] = useState<{ id: number; text: string } | null>(null);
   const [groupsVersion, setGroupsVersion] = useState(0);
   const controlGroupsRef = useRef<Record<number, string[]>>({});
@@ -593,6 +604,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             view={view}
             setView={setView}
           />
+          <BattleMinimap world={world} view={view} setView={setView} selectedIds={selectedIds} />
           {orderFeedback && !result && (
             <div key={orderFeedback.id} className="order-toast" role="status">{orderFeedback.text}</div>
           )}
@@ -655,53 +667,69 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
 
         {sideOpen && (
         <aside className="battle-side">
-          <BattleSummaryPanel world={world} localTeam={localTeam} />
-          <div className="side-section">
-            <h3>Tu equipo <small>{selectedAlive.length} seleccionadas</small></h3>
-            <div className="unit-list">
-              {localRoster.map((u) => (
-                <RosterRow key={u.id} unit={u} world={world} selected={selectedIds.includes(u.id)} active={primary?.id === u.id} onClick={() => onSelect([u.id])} />
-              ))}
-            </div>
+          <div className="side-tabs" role="tablist" aria-label="Panel lateral de batalla">
+            <button type="button" role="tab" aria-selected={sideTab === 'summary'} className={'side-tab-btn' + (sideTab === 'summary' ? ' active' : '')} onClick={() => setSideTab('summary')}><BarChart3 size={13} /> Resumen</button>
+            <button type="button" role="tab" aria-selected={sideTab === 'units'} className={'side-tab-btn' + (sideTab === 'units' ? ' active' : '')} onClick={() => setSideTab('units')}><Users size={13} /> Unidades</button>
+            <button type="button" role="tab" aria-selected={sideTab === 'log'} className={'side-tab-btn' + (sideTab === 'log' ? ' active' : '')} onClick={() => setSideTab('log')}><Skull size={13} /> Registro</button>
           </div>
-          <div className="side-section">
-            <h3>Equipo rival</h3>
-            <div className="unit-list">
-              {enemyRoster.map((u) => (
-                <RosterRow key={u.id} unit={u} world={world} selected={false} active={false} onClick={() => onSelect([])} />
-              ))}
-            </div>
-          </div>
-          {isTurns && (
-            <div className="side-section queue-section">
-              <h3>Órdenes preparadas <small>{plannedCount}</small></h3>
-              {plannedCount === 0 && <div className="muted small">Sin órdenes. Selecciona unidades y usa clic derecho o habilidades; pulsa <strong>Finalizar turno</strong>.</div>}
-              <div className="muted small queue-note">Rango de movimiento por turno (velocidad × 2,0 s): {primary ? turnMoveRange(world, primary).toFixed(1) + ' m' : '—'}. <strong>Una sola acción por unidad y turno</strong>: mover, atacar, atacar-mover o una habilidad; una orden nueva sustituye a la anterior. El aro azul del mapa muestra el alcance.</div>
-              <div className="plan-list">
-                {plannedCommands.map((c, i) => (
-                  <div key={i} className="plan-line">
-                    <span className="plan-units">{c.unitIds.length > 1 ? c.unitIds.length + '×' : '#' + c.unitIds[0]}</span>
-                    <span>{planLabel(c.type, c.abilityKey)}</span>
-                    <span className="muted small">{commandDestination(c)}</span>
-                  </div>
-                ))}
-              </div>
+          {sideTab === 'summary' && (
+            <div className="side-section summary-section">
+              <BattleSummaryPanel world={world} localTeam={localTeam} />
             </div>
           )}
-          <div className="side-section log-section">
-            <h3>
-              <span>Registro de combate</span>
-              <button type="button" className="btn tiny ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? <><ChevronUp size={12} /> Ocultar</> : <><ChevronDown size={12} /> Mostrar</>}</button>
-            </h3>
-            {showLog && (
-              <div className="combat-log">
-                {logEntries.length === 0 && <div className="muted small">Sin eventos todavía.</div>}
-                {logEntries.map((l) => (
-                  <div key={l.id} className={'log-line ' + (l.team === 0 ? 'blue' : l.team === 1 ? 'red' : '')}><span>{fmtTime(l.t)}</span>{l.text}</div>
-                ))}
+          {sideTab === 'units' && (
+            <>
+              <div className="side-section">
+                <h3>Tu equipo <small>{selectedAlive.length} seleccionadas</small></h3>
+                <div className="unit-list">
+                  {localRoster.map((u) => (
+                    <RosterRow key={u.id} unit={u} world={world} selected={selectedIds.includes(u.id)} active={primary?.id === u.id} onClick={() => onSelect([u.id])} />
+                  ))}
+                </div>
               </div>
-            )}
-          </div>
+              <div className="side-section">
+                <h3>Equipo rival</h3>
+                <div className="unit-list">
+                  {enemyRoster.map((u) => (
+                    <RosterRow key={u.id} unit={u} world={world} selected={false} active={false} onClick={() => onSelect([])} />
+                  ))}
+                </div>
+              </div>
+              {isTurns && (
+                <div className="side-section queue-section">
+                  <h3>Órdenes preparadas <small>{plannedCount}</small></h3>
+                  {plannedCount === 0 && <div className="muted small">Sin órdenes. Selecciona unidades y usa clic derecho o habilidades; pulsa <strong>Finalizar turno</strong>.</div>}
+                  <div className="muted small queue-note">Rango de movimiento por turno (velocidad × 2,0 s): {primary ? turnMoveRange(world, primary).toFixed(1) + ' m' : '—'}. <strong>Una sola acción por unidad y turno</strong>: mover, atacar, atacar-mover o una habilidad; una orden nueva sustituye a la anterior. El aro azul del mapa muestra el alcance.</div>
+                  <div className="plan-list">
+                    {plannedCommands.map((c, i) => (
+                      <div key={i} className="plan-line">
+                        <span className="plan-units">{c.unitIds.length > 1 ? c.unitIds.length + '×' : '#' + c.unitIds[0]}</span>
+                        <span>{planLabel(c.type, c.abilityKey)}</span>
+                        <span className="muted small">{commandDestination(c)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+          {sideTab === 'log' && (
+            <div className="side-section log-section">
+              <h3>
+                <span>Registro de combate</span>
+                <button type="button" className="btn tiny ghost" onClick={() => setShowLog((v) => !v)}>{showLog ? <><ChevronUp size={12} /> Ocultar</> : <><ChevronDown size={12} /> Mostrar</>}</button>
+              </h3>
+              {showLog && (
+                <div className="combat-log">
+                  {logEntries.length === 0 && <div className="muted small">Sin eventos todavía.</div>}
+                  {logEntries.map((l) => (
+                    <div key={l.id} className={'log-line ' + (l.team === 0 ? 'blue' : l.team === 1 ? 'red' : '')}><span>{fmtTime(l.t)}</span>{l.text}</div>
+                  ))}
+                </div>
+              )}
+              {!showLog && <div className="muted small">Pulsa «Mostrar» para ver las bajas y eventos recientes.</div>}
+            </div>
+          )}
         </aside>
         )}
       </div>

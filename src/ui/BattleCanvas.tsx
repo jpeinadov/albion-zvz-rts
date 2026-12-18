@@ -7,7 +7,7 @@ import { dataset, iconUrl, items, spells } from '../data';
 import { dist } from '../engine/util';
 import { turnMoveRange } from '../engine/turnPlanning';
 import {
-  buildProjection, clampPan, normalizeYaw, zoomViewAt, WHEEL_ZOOM_SPEED,
+  buildProjection, clampPan, normalizeYaw, panViewByScreen, zoomViewAt, WHEEL_ZOOM_SPEED,
   type BattleView, type Point, type Projection,
 } from './camera';
 import { assetUrl } from './assetUrl';
@@ -240,6 +240,33 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
+  }, [setView, world]);
+
+  // Flechas del teclado: desplazar la cámara por el mapa (10 % del viewport por pulsación).
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      const tgt = ev.target as HTMLElement | null;
+      if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT' || tgt.isContentEditable)) return;
+      if (document.querySelector('.modal-backdrop')) return;
+      let dx = 0;
+      let dy = 0;
+      if (ev.key === 'ArrowLeft') dx = -1;
+      else if (ev.key === 'ArrowRight') dx = 1;
+      else if (ev.key === 'ArrowUp') dy = -1;
+      else if (ev.key === 'ArrowDown') dy = 1;
+      else return;
+      ev.preventDefault();
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const dpr = dprNow();
+      setView((v) => panViewByScreen(
+        v, world.map.width, world.map.height,
+        dx * canvas.width * 0.1, dy * canvas.height * 0.1,
+        canvas.width, canvas.height, dpr,
+      ));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [setView, world]);
 
   useEffect(() => {
@@ -1035,6 +1062,13 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
     if (st.drag) st.drag = null;
   };
 
+  const onDoubleClick = (ev: React.MouseEvent<HTMLCanvasElement>) => {
+    const posDev = pointerDevicePos(ev);
+    const hit = findUnitAtScreen(posDev.x, posDev.y, (u) => u.alive);
+    if (!hit) return;
+    setView((v) => clampPan({ ...v, panX: hit.pos.x - world.map.width / 2, panY: hit.pos.y - world.map.height / 2 }, world.map.width, world.map.height));
+  };
+
   const onContextMenu = (ev: React.MouseEvent<HTMLCanvasElement>) => {
     // El menú contextual se suprime siempre; las órdenes de clic derecho se
     // resuelven en pointerup (para distinguir clic derecho de arrastre de cámara).
@@ -1050,6 +1084,7 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
+        onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
         onPointerLeave={() => { if (stateRef.current.hoverId) { stateRef.current.hoverId = null; onHoverUnit?.(null); } }}
       />

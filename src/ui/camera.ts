@@ -56,6 +56,20 @@ export function panViewBy(view: BattleView, dx: number, dy: number, mapW: number
   return clampPan({ ...view, panX: (view.panX || 0) + dx, panY: (view.panY || 0) + dy }, mapW, mapH);
 }
 
+/**
+ * Desplaza la cámara una cantidad de píxeles de pantalla (`dxPx`, `dyPx`):
+ * el contenido se mueve en sentido contrario, como si arrastras la vista.
+ * Se usa para las flechas del teclado.
+ */
+export function panViewByScreen(
+  view: BattleView, mapW: number, mapH: number, dxPx: number, dyPx: number, cw: number, ch: number, dpr = 1,
+): BattleView {
+  const proj = buildProjection(view, mapW, mapH, cw, ch, dpr);
+  const center = proj.toWorld(cw / 2, ch / 2);
+  const shifted = proj.toWorld(cw / 2 + dxPx, ch / 2 + dyPx);
+  return panViewBy(view, shifted.x - center.x, shifted.y - center.y, mapW, mapH);
+}
+
 export interface Projection {
   mode: CameraMode;
   /** Píxeles de dispositivo por metro sobre el plano del suelo (ya con zoom). */

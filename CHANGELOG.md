@@ -3,6 +3,21 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.3.0] — 2026-12-18
+
+Sprint A: usabilidad, análisis inmediato y builds comunitarias.
+
+### Añadido
+- **Builds comunitarias de Albion Builds · Muspelmheim**: importadas 266 builds de 19 composiciones desde `xescugc/albion-builds` (commit fijado en `data/albion-builds.lock.json`, fuente del 2026-12-17), normalizadas a T7.0 y validadas contra el dataset (`data/generated/community-builds.json`). Nuevo botón **Comunidad** en el editor con buscador y filtros por composición, contenido y rol, iconos, desglose de sustituciones «Adaptada a T7.0» y enlace a la página/repositorio originales; referencia también en portada, «Datos y fidelidad», manual, README y `docs/DATA_PIPELINE.md`. Scripts `npm run builds:import` / `builds:refresh` y validación en `data:check`.
+- **Códigos de build compartibles (`AZR1.…`)**: botón **Código** en el editor para copiar la build actual o pegar/importar un código; validación T7 al decodificar (`src/engine/buildShare.ts`, `src/ui/BuildCodeModal.tsx`).
+- **Resumen de batalla (Sprint A)**: pestañas persistidas **Resumen / Unidades / Registro** en el panel lateral; filtros Ambos / Mi equipo / Rival; orden por Daño, DPS, Curación, Recibido o Nombre (preferencias en `localStorage`); barras comparativas por métrica; definiciones DPS/HPS/DTPS; nuevas métricas de **overheal** y **escudos absorbidos** por jugador y por habilidad (registradas en `statsTotals.overheal`, `statsTotals.shieldAbsorbed` y `AbilityStatTotals`). El desglose por habilidad muestra daño, curación eficaz, escudos absorbidos y overheal.
+- **Cámara**: desplazamiento con flechas `←↑→↓` (10 % del viewport), doble clic en una unidad para centrar la cámara, y **minimapa clicable/arrastrable** con mapa completo, obstáculos, unidades vivas, foco y polígono del encuadre actual.
+- **Tests**: 6 tests nuevos (códigos de build, builds comunitarias, desplazamiento con flechas, sobrecuración y absorción de escudos); total **106 tests en 16 archivos**.
+
+### Documentación
+- README, manual in-app y `docs/MANUAL.md` actualizados con Comunidad, códigos de build, pestañas/filtros del resumen, overheal/escudos, flechas, doble clic y minimapa.
+- `docs/DATA_PIPELINE.md` §7 documenta la fuente, lock, reglas de adaptación y comandos de importación; `docs/ROADMAP.md` marca el Sprint A como completado.
+
 ## [0.2.0] — 2026-12-18
 
 ### Añadido
