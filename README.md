@@ -205,7 +205,7 @@ El servidor **no ejecuta la lógica de combate**: solo valida equipos, gestiona 
 
 ```
 scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
-docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md (índice en docs/README.md)
+docs/               MANUAL.md, FIDELITY.md, BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md, ROADMAP.md (índice en docs/README.md)
 .github/            workflows/ci.yml (push/PR), release.yml (tags v* → releases multiSO) y pages.yml (demo estática en GitHub Pages)
 data/               lock.json, raw/ (ignorado), generated/albion.json + build-report.json
 server/             relay WebSocket + servidor estático de producción (--serve [--open])

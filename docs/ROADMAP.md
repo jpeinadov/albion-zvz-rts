@@ -1,0 +1,45 @@
+# Próximos pasos — Roadmap de producto
+
+Estado de partida: **v0.2.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+
+## 1. Usabilidad (corto plazo, bajo riesgo)
+
+| Prioridad | Propuesta | Detalle | Criterio de aceptación |
+| --- | --- | --- | --- |
+| P1 | **Panel de resumen con pestañas, orden y filtros** | Pestañas «Resumen / Unidades / Registro»; ordenar por daño, DPS, curación o recibido; filtro «mi equipo / rival / ambos»; definiciones de DPS/HPS/DTPS en tooltips; estado abierto/cerrado persistido en `localStorage`. | Puedo alternar pestañas y ordenar sin perder la selección; el estado se conserva al recargar. |
+| P1 | **Cámara más cómoda** | Teclas de flecha para desplazar, doble clic en unidad para centrar, opción «seguir unidad seleccionada», minimapa clicable con viewport, presets de zoom (100 %/150 %/200 %). Evitar WASD porque W es habilidad. | Flechas y minimapa mueven la cámara; doble clic centra una unidad y el seguimiento se desactiva al mover manualmente. |
+| P1 | **Editor de builds más rápido** | Buscador y filtros por rama/rol (tanque, cura, DPS cuerpo a cuerpo/distancia), favoritos, builds recientes y **código de build** importable/exportable (texto corto compartible) con validación. | Puedo encontrar un arma/habilidad escribiendo y compartir una build mediante un código que otro usuario carga sin errores. |
+| P2 | **Ayuda contextual y atajos** | Panel de atajos con `?` o `Ctrl+/`, tour ampliado con el resumen de batalla y la cámara, hints dinámicos según la acción seleccionada. | La tecla `?` abre/cierra la chuleta de atajos sin interferir con habilidades. |
+| P2 | **Accesibilidad y legibilidad** | Modo de contraste alto/colores para daltonismo, escalado de HUD, opción para ocultar números flotantes, foco de teclado visible y etiquetas ARIA en controles nuevos. | Las unidades siguen siendo distinguibles por forma/etiqueta además de por color; navegación básica por teclado en modales. |
+| P3 | **Persistencia de preferencias** | Guardar mapa, ritmo, formato, filtros y estado del panel; perfiles de equipo completo; import/export de biblioteca. | Recargar la app restaura el último formato/mapa/ritmo y la biblioteca se puede migrar entre navegadores. |
+
+## 2. Jugabilidad (medio plazo, mayor impacto)
+
+| Prioridad | Propuesta | Detalle | Criterio de aceptación |
+| --- | --- | --- | --- |
+| P1 | **Movimiento táctico y pathfinding** | Evitar obstáculos con A*/navmesh ligero, formación de grupo (frente/retaguardia), cola de órdenes con `Mayús` en tiempo real (mover → habilidad → atacar), y evitar aglomeración excesiva. | Un grupo rodea pilares/rocas sin atascarse; la cola de dos órdenes se ejecuta en orden y se cancela con `S`. |
+| P1 | **Prioridades y posturas de IA/unidades** | Posturas Agresiva / Defensiva / Mantener con prioridades de objetivo (más cercano, menos salud, sanador, héroe/jefe) configurables por unidad; foco marcado visible. | Cambiar la postura modifica el objetivo elegido en una batalla reproducible y queda registrado en el replay. |
+| P1 | **Mapas y objetivos** | Dos mapas nuevos con cuellos de botella/zonas de cobertura; modo «capturar punto» o «reliquia» con puntuación y tiempo límite; variantes de niebla/lluvia con efecto visual (no alteran reglas salvo indicarlo). | Un modo de objetivo termina por puntos además de por eliminación y aparece en resultado, replay y CSV. |
+| P2 | **Audio procedural / SFX** | Sonidos sintetizados con WebAudio (golpes, hechizos por escuela, curación, alerta de telegráfico, UI) con control de volumen y silencio; sin assets externos. Opcional: packs CC0 si se decide incluir assets. | Botón de silencio persistente; los SFX no retrasan la simulación ni rompen determinismo. |
+| P2 | **Turnos WEGO más táctiles** | Fantasma/previsualización de la trayectoria, estimación de daño/CC esperado, deshacer última orden, plantillas de órdenes por rol y resolución paso a paso opcional. | Puedo deshacer la última orden antes de finalizar turno y ver el alcance/telegráfico previsto. |
+| P2 | **Jefes más ricos** | Fases por umbral de vida, invocaciones de esbirros (si están en los datos), telegraphs encadenados y poses/animaciones procedurales; escalado revisado tras pruebas de balance. | Cada jefe tiene al menos un cambio de fase observable y las batallas 1vBoss/5vBoss siguen terminando sin errores. |
+| P3 | **Draft/contrapick y modo espectador** | Fase de selección con turnos y bans usando biblioteca de builds; modo observador en online con ambos equipos visibles y resumen en vivo. | Se puede crear una partida con draft y un tercer cliente observa sin enviar órdenes. |
+
+## 3. Análisis (alto valor para teoría de composiciones)
+
+| Prioridad | Propuesta | Detalle | Criterio de aceptación |
+| --- | --- | --- | --- |
+| P1 | **Métricas avanzadas por habilidad** | Registrar **overheal** (curación desperdiciada), **daño absorbido por escudos**, mitigación por armadura/MR, daño físico/mágico/verdadero, tiempo vivo, participación en bajas, uptime de CC y DR, exactitud de impactos. | El resumen muestra efectividad real (curación eficaz vs total, escudos absorbidos) y los totales cuadran con el daño de `playerSummaries`. |
+| P1 | **Gráficas de batalla en vivo y postpartida** | Serie temporal de daño/curación/HP por equipo, barras por jugador; integración en replay con línea de tiempo y marcadores de habilidades/bajas; exportación de captura PNG además de CSV/JSON. | Durante y después de la batalla se ven curvas actualizadas y el replay permite saltar a un evento marcado. |
+| P1 | **Comparador A/B estadístico** | Comparar no solo victorias: DPS/HPS/DTPS medios, supervivencia, tiempo de muerte, uso de habilidades; intervalos/desviación por semilla, tabla de significancia aproximada y exportación de informe. | Con 10 semillas muestra medias ± desviación y % de victorias con detalle por bando. |
+| P2 | **Mapa de calor y análisis posicional** | Heatmap de muertes, zonas de mayor daño recibido y recorridos por unidad en replay; opción de superponer en vista cenital. | Se puede activar/desactivar la capa de calor y exportar la imagen. |
+| P2 | **Pruebas de balance desde la UI** | Lanzar matriz de enfrentamientos (builds guardadas A/B) en segundo plano (Web Worker), con umbral de avisos configurable, guardado de experimentos y comparación entre parches de datos. | La UI no se congela con 100+ batallas y los informes quedan guardados/reutilizables. |
+| P3 | **Diagnóstico de errores de ejecución** | Panel de advertencias: habilidades sin uso, daño cero, curas desperdiciadas >X %, muertes sin reacción, órdenes ignoradas, explicando la causa y la unidad afectada. | Cada batalla produce una lista priorizada de hallazgos exportable. |
+
+## Secuencia recomendada
+
+1. **Sprint A (usabilidad + análisis inmediato)**: pestañas/orden/filtros del resumen, overhal/escudos absorbidos y gráficas de barras por jugador, atajos de cámara (flechas, doble clic, minimapa), código de build compartible.
+2. **Sprint B (jugabilidad)**: pathfinding/obstáculos y formación, cola de órdenes con `Mayús`, posturas/prioridades de objetivo, audio procedural básico.
+3. **Sprint C (análisis avanzado + contenido)**: timeline sincronizada con replay y heatmap, comparador A/B con varias semillas e informe exportable, mapa nuevo + modo de objetivo, jefes con fases.
+
+Cada sprint debería cerrarse con pruebas unitarias nuevas, `npm run validate`, `npm run sim:check`, E2E sin errores de consola, actualización de `CHANGELOG.md`/manual y nueva release con tag `vX.Y.Z`.

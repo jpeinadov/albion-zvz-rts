@@ -11,4 +11,5 @@
 | [`DATA_PIPELINE.md`](DATA_PIPELINE.md) | Sincronización, compilación y verificación de datos desde `ao-bin-dumps`; notas sobre arte y modelos |
 | [`PVP_PROTOCOL.md`](PVP_PROTOCOL.md) | Protocolo del relay WebSocket y sincronización lockstep/WEGO del PvP online |
 | [`PUBLISHING.md`](PUBLISHING.md) | Git, GitHub, CI, releases multiplataforma (Windows/Linux/macOS), demo estática en GitHub Pages, empaquetado local y publicación online |
+| [`ROADMAP.md`](ROADMAP.md) | Próximos pasos priorizados de usabilidad, jugabilidad y análisis |
 | [`CHANGELOG.md`](../CHANGELOG.md) | Historial de versiones |
