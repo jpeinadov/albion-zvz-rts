@@ -51,7 +51,7 @@ git push origin v0.3.0
 
 El workflow [`release.yml`](../.github/workflows/release.yml) se dispara con cualquier tag `v*`:
 
-1. Ejecuta en matriz `ubuntu-latest`, `windows-latest` y `macos-latest` la validación completa (`npm ci`, `npm run validate` y `npm run sim:check`).
+1. Ejecuta en matriz `ubuntu-latest`, `windows-latest` la validación completa (`npm ci`, `npm run validate` y `npm run sim:check`); los dos targets de macOS se empaquetan de forma cruzada en `ubuntu-latest`.
 2. Empaqueta cada target con `node scripts/package-release.mjs --target <target>`.
 3. La job `publish` descarga todos los paquetes, genera `SHA256SUMS.txt` y publica una **GitHub Release** con notas automáticas y todos los artefactos adjuntos.
 
@@ -71,10 +71,10 @@ Targets de la matriz de release:
 | --- | --- | --- |
 | `linux-x64` | `ubuntu-latest` | `albion-zvz-rts-<versión>-linux-x64.tar.gz` |
 | `windows-x64` | `windows-latest` | `albion-zvz-rts-<versión>-windows-x64.zip` |
-| `macos-arm64` | `macos-latest` | `albion-zvz-rts-<versión>-macos-arm64.zip` |
-| `macos-x64` | `macos-latest` | `albion-zvz-rts-<versión>-macos-x64.zip` |
+| `macos-arm64` | `ubuntu-latest` | `albion-zvz-rts-<versión>-macos-arm64.zip` |
+| `macos-x64` | `ubuntu-latest` | `albion-zvz-rts-<versión>-macos-x64.zip` |
 
-`macos-x64` se empaqueta descargando el runtime oficial `darwin-x64` aunque el runner sea Apple Silicon; el script escribe el binario de Node correspondiente al target. El script también admite `windows-arm64` y `linux-arm64` si se añaden a la matriz.
+Los paquetes de macOS se empaquetan de forma cruzada en `ubuntu-latest`: el script descarga el runtime oficial `darwin-arm64` o `darwin-x64`, lo incrusta con permisos de ejecución y crea el `.zip` con `zip` (en los runners de macOS se usa `ditto`). Así se evita depender de la cola de runners macOS de GitHub Actions, que puede retrasar o cancelar la publicación. El script admite además `windows-arm64` y `linux-arm64` si se añaden a la matriz.
 
 ### Lanzar una nueva versión
 

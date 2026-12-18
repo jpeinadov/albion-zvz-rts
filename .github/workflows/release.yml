@@ -21,13 +21,17 @@ jobs:
           - target: windows-x64
             os: windows-latest
           - target: macos-arm64
-            os: macos-latest
+            os: ubuntu-latest
           - target: macos-x64
-            os: macos-latest
+            os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Instalar zip para empaquetar macOS desde Linux
+        if: startsWith(matrix.target, 'macos-')
+        run: command -v zip >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y zip >/dev/null)
 
       - name: Configurar Node.js
         uses: actions/setup-node@v7
