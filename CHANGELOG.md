@@ -3,6 +3,23 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.5.0] — 2026-12-18
+
+Sprint C: análisis avanzado, comparador estadístico, mapas/objetivos nuevos y jefes con fases.
+
+### Añadido
+- **Línea de tiempo y eventos deterministas**: `World` muestrea cada 0,5 s (`TIMELINE_STEP`) salud, daño, curación, objetivo y posiciones por equipo/unidad en `timelineSamples`, y registra `timelineEvents` (muertes, lanzamientos de habilidad, fases de jefe y eventos de objetivo). `World.heatmapData()` agrega daño recibido en celdas de 1 m, bajas y recorridos por unidad. Nuevo `BattleTimelinePanel`/`TimelineCharts` en el panel Resumen con curvas de salud, daño, curación y objetivo en vivo y postpartida, marcadores clicables y controles de capa **Mapa de calor** (Ninguno / Daño / Bajas / Recorridos) superpuesta en `BattleCanvas` y `BattleMinimap`, con **Exportar PNG** cenital (`exportBattleSnapshot`).
+- **Replay sincronizado**: pausa, deslizador reconstructivo (`seekReplay` reconstruye el mundo aplicando las órdenes grabadas hasta el tick elegido) y salto a marcadores de eventos; el replay conserva la línea de tiempo y muestra las gráficas postpartida en el resultado.
+- **Comparador A/B estadístico**: `compareTeams` ampliado con medias ± desviación estándar muestral por bando de daño, DPS, curación, HPS, daño recibido, DTPS, supervivientes, supervivencia media, tiempo medio de muerte, lanzamientos de habilidad, overheal y escudos absorbidos; prueba de significancia aproximada (z bilateral, IC 95 %, valor p) y exportación CSV/JSON (`compareCsv`, `compareReportJson`). La UI permite 3/5/10/20 semillas y respeta el objetivo elegido.
+- **Dos mapas nuevos**: **Garganta de Cristal** y **Calzada de Ceniza**, con cuellos de botella, rocas de cobertura y zonas de captura/reliquia validadas sin solaparse con obstáculos.
+- **Modos de objetivo**: `ObjectiveKind` (`elimination`/`points`/`relic`) en `WorldSetup`, setup de replay y UI de sala (selector Objetivo). **Captura de puntos** con zonas disputadas, captura de 2,5 s, 2 puntos/s por zona y meta de 150; **Reliquia** con recogida automática, entrega en base, caída al morir, reaparición a los 6 s y meta de 3. Terminan por puntuación/reliquia (`reason: 'points' | 'relic'`), eliminación o desempate por objetivo al agotarse el tiempo; `MatchResult.objectiveScore` y el HUD, resultado, replays, CSV y exportaciones los reflejan. Replays antiguos sin objetivo se interpretan como eliminación.
+- **Jefes con fases**: `bossPhaseSteps`/`bossPhaseName`/`bossThinkInterval` en `bosses.ts`; cada jefe cambia al 70 % (fase 2) y 35 % (fase 3) de vida con nombre propio, +20 %/+25 % daño y poder de habilidad, +15 % de reducción de enfriamiento y velocidad, escudo del 6 %/10 % de vida máxima, enfriamientos pendientes a la mitad, evento de timeline/log/texto flotante y decisión de IA más rápida (0,4 → 0,32 → 0,24 s) para encadenar telegraphs. `UnitState.bossPhase`/`bossPhaseName` se muestran en ficha y hover. Sin esbirros invocables en el dataset.
+- **Exportaciones**: `src/engine/report.ts` genera informe JSON completo (resultado, resumen, timeline, eventos, heatmap), CSV de resultados con objetivo y CSV de línea de tiempo; el resultado añade **Informe JSON** y **Exportar imagen** junto a replay y CSV.
+- **Tests**: 12 tests nuevos en `tests/sprintC.test.ts` (timeline/eventos/heatmap, mapas y zonas, puntos, reliquia con caída y entrega, persistencia de objetivo en replays, fases de todos los jefes, terminación 1vBoss/5vBoss, comparador estadístico, determinismo y objetivo comparado); total **125 tests en 18 archivos**. `e2e:features` ampliado con objetivos, timeline/heatmap, replay con saltos por deslizador y marcador, comparador y exportaciones.
+
+### Documentación
+- `README.md`, manual in-app, `docs/MANUAL.md`, `docs/ROADMAP.md` (Sprint C completado), `docs/PUBLISHING.md` y `docs/BALANCE.md` actualizados; versión `0.5.0` en `package.json`/`package-lock.json`.
+
 ## [0.4.0] — 2026-12-18
 
 Sprint B: jugabilidad, movimiento táctico y audio procedural.

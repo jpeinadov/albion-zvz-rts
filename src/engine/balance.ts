@@ -245,7 +245,7 @@ export const DEFAULT_BALANCE_OPTIONS: Required<BalanceSuiteOptions> = {
   baseSeed: 20261217,
 };
 
-const MAP_IDS = ['highland-crossing', 'sunken-ruins', 'bronze-gate'];
+const MAP_IDS = ['highland-crossing', 'sunken-ruins', 'bronze-gate', 'crystal-gorge', 'ashen-causeway'];
 
 /**
  * Batería automática de batallas: enfrenta las plantillas ZvZ A/B en cada modo y mapa,

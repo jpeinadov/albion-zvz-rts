@@ -1,3 +1,4 @@
+import { bossThinkInterval } from './bosses';
 import { getSpell, rangeOf, targetKind, type TargetKind } from './spellmath';
 import type { AbilityKey, Command, TeamId, UnitState, Vec2 } from './types';
 import type { World } from './world';
@@ -146,7 +147,7 @@ export class BossAIController {
       const enemies = this.enemies(boss.team);
       if (!enemies.length) continue;
       if (w.time >= brain.nextCast) {
-        brain.nextCast = w.time + this.thinkInterval;
+        brain.nextCast = w.time + bossThinkInterval(boss.bossPhase ?? 1);
         if (!boss.casting) {
           // Como máximo una habilidad por tick de decisión (el Mundo además bloquea
           // dos lanzamientos de la misma unidad en el mismo tick).

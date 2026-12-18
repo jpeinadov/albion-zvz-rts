@@ -15,7 +15,7 @@ El proyecto incluye un programa de simulación automática que ejecuta decenas d
 npm run sim            # batería por defecto
 npm run sim:quick      # atajo --quick
 npm run sim:check      # 1 batalla por enfrentamiento, 45 s, jefes 20/5, turnos, --strict (CI)
-npm run sim:full       # 5 semillas, 3 mapas, jefes 1/5/10/20, 2 batallas por turnos, --strict
+npm run sim:full       # 5 semillas, 5 mapas, jefes 1/5/10/20, 2 batallas por turnos, --strict
 node scripts/balance.mjs --help
 ```
 El script `scripts/balance.mjs` carga `src/engine/balance.ts` mediante el servidor SSR de Vite (no requiere compilar ni dependencias extra) y termina con código 0 si no hay errores, 1 si hay errores (o avisos con `--strict`) y 2 ante argumentos inválidos.
@@ -29,7 +29,7 @@ El script `scripts/balance.mjs` carga `src/engine/balance.ts` mediante el servid
 | `--pvpDuration S` | 150 | Duración máxima de cada batalla PvP |
 | `--bossDuration S` | 120 | Duración máxima de cada encuentro contra jefe |
 | `--modes LISTA` | `5v5,10v10,20v20` | Modos PvP a probar |
-| `--maps LISTA\|all` | `highland-crossing` | Mapas PvP (`highland-crossing`, `sunken-ruins`, `bronze-gate`) |
+| `--maps LISTA\|all` | `highland-crossing` | Mapas PvP (`highland-crossing`, `sunken-ruins`, `bronze-gate`, `crystal-gorge`, `ashen-causeway`) |
 | `--bossSizes LISTA` | `20,10` | Tamaños de equipo jugador contra jefes (`1,5,10,20`) |
 | `--bosses LISTA\|all` | `all` | IDs de jefes: `azaryon`, `construct`, `captain`, `war-chief`, `morgana-knight`, `basilisk`, `bedivere`, `archmage` |
 | `--turns` | desactivado | Incluye rondas WEGO (PvP 5v5 + 20vBoss contra Constructor o el primer jefe elegido) |

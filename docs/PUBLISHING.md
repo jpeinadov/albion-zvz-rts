@@ -4,7 +4,7 @@ Esta guía cubre el flujo completo para versionar el proyecto, publicarlo en Git
 
 ## 1. Estado del repositorio
 
-El repositorio está inicializado en local con la rama `main`, el commit inicial y los tags `v0.1.0` (primera release), `v0.2.0` (gráficos/cámara/resumen), `v0.3.0` (Sprint A) y `v0.4.0` (release actual, Sprint B):
+El repositorio está inicializado en local con la rama `main`, el commit inicial y los tags `v0.1.0` (primera release), `v0.2.0` (gráficos/cámara/resumen), `v0.3.0` (Sprint A), `v0.4.0` (Sprint B) y `v0.5.0` (release actual, Sprint C):
 
 ```bash
 git status
@@ -34,7 +34,7 @@ gh repo create albion-zvz-rts --private --source=. --remote=origin --push
 gh repo create albion-zvz-rts --public --source=. --remote=origin --push
 
 # Subir también el tag de la release actual:
-git push origin v0.4.0
+git push origin v0.5.0
 ```
 
 También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin README ni licencia) y después:
@@ -42,7 +42,7 @@ También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin 
 ```bash
 git remote add origin git@github.com:<usuario>/albion-zvz-rts.git
 git push -u origin main
-git push origin v0.4.0
+git push origin v0.5.0
 ```
 
 > Si al crear el repositorio desde la web marcas «Add a README» o licencia, tendrás que integrar esos commits antes de hacer push (`git pull --rebase origin main`).
@@ -61,7 +61,7 @@ El token `GITHUB_TOKEN` que proporciona Actions es suficiente; el workflow decla
 
 | Workflow | Cuándo se ejecuta | Qué hace |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 113 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
+| `.github/workflows/ci.yml` | Push a `main` y pull requests | `npm ci`, `npm run validate` (dataset + TypeScript + 125 tests + build) y `npm run sim:check` (21 batallas, 0 errores/avisos); sube `dist/` como artefacto temporal |
 | `.github/workflows/release.yml` | Push de tags `v*` o lanzamiento manual (`workflow_dispatch`) | Matriz de empaquetado por sistema/arquitectura + publicación de GitHub Release con checksums |
 | `.github/workflows/pages.yml` | Push a `main` o lanzamiento manual (`workflow_dispatch`) | Validación + tests, build estático (`VITE_BASE=./`, `VITE_STATIC_DEMO=1`) y despliegue en GitHub Pages (demo sin PvP online) |
 
@@ -161,7 +161,7 @@ certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archi
 ## 5. Publicación online: GitHub Releases, Pages y servidor web
 
 - **Demo estática en GitHub Pages (publicada)**: https://jpeinadov.github.io/albion-zvz-rts/ . El workflow [`pages.yml`](../.github/workflows/pages.yml) se ejecuta en cada push a `main` (y manualmente con `workflow_dispatch`), valida datos/tipos/tests y la batería de balance, compila con `VITE_BASE=./` y `VITE_STATIC_DEMO=1`, y despliega `dist/` mediante `actions/upload-pages-artifact` + `actions/deploy-pages`.
-  - **Qué incluye**: todos los modos locales —batallas vs IA 5v5/10v10/20v20, encuentros contra los 8 jefes, tutorial guiado, editor de builds, biblioteca de equipos/builds, comparador A/B, replays, pruebas automáticas de balance, manual, efectos y unidades procedurales, cámara 2.5D con desplazamiento libre, zoom 45 %–350 %, flechas, doble clic y minimapa, panel lateral con pestañas Resumen/Unidades/Registro (filtros, orden, DPS/HPS/DTPS, overheal y escudos absorbidos), códigos de build `AZR1.`, biblioteca de 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0, pathfinding y formación, cola de órdenes con Mayús, posturas/prioridades de objetivo y audio procedural.
+  - **Qué incluye**: todos los modos locales —batallas vs IA 5v5/10v10/20v20, encuentros contra los 8 jefes, tutorial guiado, editor de builds, biblioteca de equipos/builds, comparador A/B, replays, pruebas automáticas de balance, manual, efectos y unidades procedurales, cámara 2.5D con desplazamiento libre, zoom 45 %–350 %, flechas, doble clic y minimapa, panel lateral con pestañas Resumen/Unidades/Registro (filtros, orden, DPS/HPS/DTPS, overheal y escudos absorbidos), códigos de build `AZR1.`, biblioteca de 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0, pathfinding y formación, cola de órdenes con Mayús, posturas/prioridades de objetivo, audio procedural, línea de tiempo con mapa de calor y exportación PNG/CSV/JSON, comparador A/B estadístico, cinco mapas con modos de Captura de puntos y Reliquia, y jefes con fases.
   - **Qué no incluye**: el relay WebSocket del PvP online. En la demo estática, el botón «Duelo PvP online» abre un aviso explicativo con enlace a las releases en lugar de intentar conectarse a un servidor inexistente.
   - **Detalles técnicos**: `vite.config.ts` usa `base: process.env.VITE_BASE || '/'`; en Pages se compila con `VITE_BASE=./`, de modo que los assets y `dist/bosses/*` se resuelven relativos a la subruta `/albion-zvz-rts/` (el helper `src/ui/assetUrl.ts` resuelve las rutas públicas de `/bosses/`). `VITE_STATIC_DEMO=1` activa la bandera `IS_STATIC_DEMO` (`src/config.ts`), que muestra el aviso de PvP online y el pill «Demo estática · sin PvP online» en la portada. En el servidor local y en los paquetes portables esos flags no se activan y todo funciona igual que antes.
   - **Requisito de visibilidad**: en el plan gratuito de GitHub, Pages solo está disponible para repositorios públicos (en privado la API responde 422 «Your current plan does not support GitHub Pages for this repository»). El repositorio se hizo público para habilitar la demo. Si vuelve a ser privado, hay que desactivar/eliminar el workflow de Pages o cambiar a un plan que lo permita.
@@ -187,7 +187,7 @@ certutil -hashfile <archivo> SHA256   # Windows (PowerShell: Get-FileHash <archi
 
 ```bash
 npm ci
-npm run validate        # data:check + typecheck + 113 tests + build
+npm run validate        # data:check + typecheck + 125 tests + build
 npm run sim:check       # 21 batallas, 0 errores, 0 avisos
 npm run release:local   # empaqueta el target anfitrión en release/
 # Opcionales, requieren Chrome real y servidor de producción en :8877:

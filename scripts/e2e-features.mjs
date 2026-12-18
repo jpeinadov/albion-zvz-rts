@@ -140,6 +140,12 @@ await page.evaluate(() => [...document.querySelectorAll('.compare-controls butto
 await page.waitForSelector('.compare-scoreboard', { timeout: 45000 });
 const compareText = await page.$eval('.compare-body', (e) => e.textContent.replace(/\s+/g, ' '));
 assert(/\d+ %/.test(compareText) && compareText.includes('Daño infligido'), 'resultado del comparador');
+assert(compareText.includes('±') && compareText.includes('DPS (daño / s)') && compareText.includes('DTPS (recibido / s)'), 'medias ± desviación y DPS/HPS/DTPS en el comparador');
+assert(compareText.includes('Significancia aproximada') && compareText.includes('Partidas decisivas'), 'bloque de significancia estadística');
+assert(compareText.includes('Exportar CSV') && compareText.includes('Exportar informe JSON'), 'exportaciones del informe A/B');
+assert((await page.$$('.compare-stats-table tbody tr')).length >= 10, 'tabla estadística ampliada del comparador');
+await page.evaluate(() => [...document.querySelectorAll('.compare-export button')].find((b) => b.textContent?.includes('Exportar CSV'))?.click());
+await sleep(150);
 await page.screenshot({ path: '/tmp/zvz-feat-compare.png' });
 await page.evaluate(() => [...document.querySelectorAll('.compare-modal .modal-footer button')].find((b) => b.textContent?.includes('Cerrar'))?.click());
 console.log('OK comparador A/B:', compareText.slice(0, 110));
@@ -218,13 +224,67 @@ await sleep(1200);
 await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
 await page.waitForSelector('.lobby-screen', { timeout: 10000 });
 
-// 3) Reproducción de un replay determinista importado en la biblioteca local.
+// 3) Sprint C: mapas nuevos, modo de objetivo (puntos y reliquia), línea de tiempo y heatmap.
+await page.evaluate(() => [...document.querySelectorAll('.lobby-config .segmented button')].find((b) => b.textContent?.trim() === '5 vs 5')?.click());
+await sleep(200);
+const mapButtons = await page.$$eval('.segmented.maps button', (els) => els.map((e) => e.textContent.trim()));
+assert(mapButtons.length >= 5 && mapButtons.includes('Garganta de Cristal') && mapButtons.includes('Calzada de Ceniza'), 'mapas nuevos en la sala: ' + mapButtons.join(', '));
+assert((await page.$$('.objective-select button')).length === 3, 'selector de objetivo con 3 modos');
+await page.evaluate(() => [...document.querySelectorAll('.objective-select button')].find((b) => b.textContent?.includes('Captura de puntos'))?.click());
+await page.evaluate(() => [...document.querySelectorAll('.segmented.maps button')].find((b) => b.textContent?.includes('Garganta de Cristal'))?.click());
+await sleep(200);
+const configDesc = await page.$eval('.config-desc', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(configDesc.includes('Captura de puntos') && configDesc.includes('Garganta de Cristal'), 'configuración de objetivo: ' + configDesc.slice(0, 120));
+await sleep(150);
+assert(await clickButton('Iniciar batalla contra la IA'), 'iniciar batalla por puntos');
+await page.waitForSelector('.battle-screen', { timeout: 10000 });
+await sleep(900);
+await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Resumen'))?.click());
+await sleep(200);
+assert((await page.$eval('.bt-match strong', (e) => e.textContent)).includes('Captura de puntos'), 'título con el modo de objetivo');
+assert((await page.$eval('.objective-hud', (e) => e.textContent.replace(/\s+/g, ' '))).includes('Puntos'), 'HUD de puntos visible');
+assert((await page.$$('.objective-hud .obj-zone')).length >= 2, 'zonas de captura en el HUD');
+assert((await page.$('.timeline-panel')) !== null, 'panel de línea de tiempo visible');
+assert((await page.$$('.timeline-chart')).length >= 4, 'gráficas de salud, daño, curación y objetivo');
+assert((await page.$('.timeline-scrubber')) === null, 'sin control de reproducción fuera de un replay');
+const heatButtons = await page.$$eval('.heatmap-controls button', (els) => els.map((e) => e.textContent.trim()));
+assert(heatButtons.includes('Daño') && heatButtons.includes('Bajas') && heatButtons.includes('Recorridos') && heatButtons.includes('Exportar PNG'), 'controles de mapa de calor');
+await page.evaluate(() => [...document.querySelectorAll('.heatmap-modes button')].find((b) => b.textContent?.trim() === 'Daño')?.click());
+await sleep(350);
+assert(await page.$eval('.heatmap-modes button.active', (e) => e.textContent?.trim()) === 'Daño', 'capa de calor de daño activada');
+await page.evaluate(() => [...document.querySelectorAll('.heatmap-modes button')].find((b) => b.textContent?.trim() === 'Bajas')?.click());
+await sleep(200);
+assert((await page.$eval('.heatmap-modes button.active', (e) => e.textContent?.trim())) === 'Bajas', 'capa de calor de bajas activada');
+await page.evaluate(() => [...document.querySelectorAll('.heatmap-modes button')].find((b) => b.textContent?.trim() === 'Recorridos')?.click());
+await sleep(250);
+assert((await page.$eval('.heatmap-modes button.active', (e) => e.textContent?.trim())) === 'Recorridos', 'capa de recorridos activada');
+await page.evaluate(() => [...document.querySelectorAll('.heatmap-controls button')].find((b) => b.textContent?.includes('Exportar PNG'))?.click());
+await sleep(300);
+await page.screenshot({ path: '/tmp/zvz-feat-objective-points.png' });
+await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
+await page.waitForSelector('.lobby-screen', { timeout: 10000 });
+
+// Modo reliquia en el segundo mapa nuevo.
+await page.evaluate(() => [...document.querySelectorAll('.objective-select button')].find((b) => b.textContent?.includes('Reliquia'))?.click());
+await page.evaluate(() => [...document.querySelectorAll('.segmented.maps button')].find((b) => b.textContent?.includes('Calzada de Ceniza'))?.click());
+await sleep(150);
+assert(await clickButton('Iniciar batalla contra la IA'), 'iniciar batalla de reliquia');
+await page.waitForSelector('.battle-screen', { timeout: 10000 });
+await sleep(700);
+assert((await page.$eval('.bt-match strong', (e) => e.textContent)).includes('Reliquia'), 'título con modo reliquia');
+assert((await page.$eval('.objective-hud', (e) => e.textContent.replace(/\s+/g, ' '))).match(/Reliquias?/), 'HUD de reliquia visible');
+await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
+await page.waitForSelector('.lobby-screen', { timeout: 10000 });
+console.log('OK Sprint C objetivo y timeline:', configDesc.slice(0, 90), '· heatmap:', heatButtons.join('/'));
+
+// 4) Reproducción de un replay determinista importado en la biblioteca local.
 const teamA = ['T7_2H_HAMMER', 'T7_2H_HOLYSTAFF', 'T7_2H_LONGBOW', 'T7_2H_FIRESTAFF', 'T7_2H_WILDSTAFF'].map(fixtureBuild);
 const teamB = ['T7_MAIN_MACE', 'T7_2H_HOLYSTAFF', 'T7_2H_LONGBOW_UNDEAD', 'T7_2H_GLACIALSTAFF', 'T7_2H_CURSEDSTAFF'].map(fixtureBuild);
 const replay = {
   id: 'rep_e2e', name: 'Replay E2E', savedAt: Date.now(),
   setup: { mode: '5v5', mapId: 'highland-crossing', seed: 424242, maxDuration: 4, rhythm: 'realtime', teams: { a: teamA, b: teamB }, matchLabel: 'Demo E2E', opponentLabel: 'IA (demo)' },
   commands: [
+    { tick: 0, player: 0, type: 'cast', unitIds: ['A1'], abilityKey: 'potion', targetUnitId: 'A1', pos: { x: 6, y: 13 } },
     { tick: 0, player: 0, type: 'attackMove', unitIds: ['A1', 'A2', 'A3', 'A4', 'A5'], pos: { x: 25, y: 13 } },
     { tick: 0, player: 1, type: 'attackMove', unitIds: ['B1', 'B2', 'B3', 'B4', 'B5'], pos: { x: 13, y: 13 } },
   ],
@@ -239,14 +299,42 @@ const repRows = await page.$$eval('.library-row', (els) => els.map((e) => e.text
 assert(repRows.some((t) => t.includes('Replay E2E')), 'replay listado');
 await page.evaluate(() => [...document.querySelectorAll('.library-row .btn.primary')].find((b) => b.textContent?.includes('Ver replay'))?.click());
 await page.waitForSelector('.battle-screen', { timeout: 10000 });
+await sleep(350);
+await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Resumen'))?.click());
+await sleep(200);
 assert((await page.$eval('.battle-topbar', (e) => e.textContent)).includes('Repetición'), 'indicador de repetición');
+// Línea de tiempo sincronizada: pausar, saltar con el deslizador y saltar a un marcador.
+assert((await page.$('.timeline-panel')) !== null, 'línea de tiempo en el replay');
+assert((await page.$('.timeline-scrubber')) !== null, 'deslizador de replay');
+assert((await page.$$('.timeline-marker')).length >= 1, 'marcadores de eventos en el replay');
+await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('Pausa'))?.click());
+await sleep(150);
+await page.evaluate(() => {
+  const el = document.querySelector('.timeline-scrubber');
+  if (!el) return;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  set.call(el, '2.5');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await sleep(400);
+const seekTimer = await page.$eval('.bt-timer .timer', (e) => e.textContent.trim());
+assert(seekTimer === '0:02', 'salto del replay a 2,5 s: ' + seekTimer);
+await page.evaluate(() => document.querySelector('.timeline-marker')?.click());
+await sleep(350);
+const markerTimer = await page.$eval('.bt-timer .timer', (e) => e.textContent.trim());
+assert(markerTimer === '0:00', 'salto a marcador de evento del replay: ' + markerTimer);
+const resultBefore = await page.$('.result-modal');
+assert(resultBefore === null, 'el replay sigue en curso tras saltar');
+await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('Reanudar'))?.click());
+await sleep(150);
 await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('1×'))?.click());
-await page.waitForSelector('.result-modal', { timeout: 20000 });
+await page.waitForSelector('.result-modal', { timeout: 25000 });
 const resultText = await page.$eval('.result-modal', (e) => e.textContent.replace(/\s+/g, ' '));
-assert(resultText.includes('Descargar replay') && resultText.includes('Exportar CSV'), 'acciones de exportación en resultados');
+assert(resultText.includes('Descargar replay') && resultText.includes('Exportar CSV') && resultText.includes('Informe JSON') && resultText.includes('Exportar imagen') && resultText.includes('CSV de línea de tiempo'), 'acciones de exportación en resultados');
+assert((await page.$$('.result-timeline .timeline-chart')).length >= 3, 'gráficas postpartida en el resultado');
 assert(!resultText.includes('Revancha'), 'un replay no ofrece revancha');
 await page.screenshot({ path: '/tmp/zvz-feat-replay-result.png' });
-console.log('OK replay:', resultText.slice(0, 110));
+console.log('OK replay y timeline:', seekTimer, '→ marcador', markerTimer, '·', resultText.slice(0, 110));
 
 assert(errors.length === 0, 'errores de consola: ' + errors.slice(0, 5).join(' | '));
 console.log('E2E features OK — sin errores de consola.');

@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.4.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.5.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -40,7 +40,17 @@ Estado de partida: **v0.4.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 
 1. **Sprint A (usabilidad + análisis inmediato)** — ✅ **completado**: pestañas/orden/filtros del resumen con persistencia, overheal/escudos absorbidos y barras por jugador, atajos de cámara (flechas, doble clic, minimapa clicable), código de build compartible (`AZR1.`), e importación de las 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0.
 2. **Sprint B (jugabilidad)** — ✅ **completado**: pathfinding A* con suavizado alrededor de obstáculos y formación en bloque, cola de órdenes con `Mayús` (con cancelación por `S` y soporte en replays/online/turnos), posturas Agresiva/Defensiva/Mantener y prioridades (cercano/menos salud/sanador/jefe-héroe) con foco visible, y audio procedural WebAudio con silencio/volumen.
-3. **Sprint C (análisis avanzado + contenido)**: timeline sincronizada con replay y heatmap, comparador A/B con varias semillas e informe exportable, mapa nuevo + modo de objetivo, jefes con fases.
+3. **Sprint C (análisis avanzado + contenido)** — ✅ **completado**: timeline sincronizada con replay y heatmap, comparador A/B estadístico con informe exportable, dos mapas nuevos y modos de objetivo (Captura de puntos y Reliquia), y jefes con fases.
+
+### Estado del Sprint C
+
+- [x] Línea de tiempo determinista (muestreo cada 0,5 s) con curvas de salud, daño, curación y objetivo por equipo, sincronizada con el reloj en vivo y con el replay (pausa, deslizador reconstructivo y salto a marcadores de bajas, habilidades, fases de jefe y objetivo).
+- [x] Mapa de calor de daño recibido (celdas de 1 m), bajas y recorridos por unidad, superpuesto en campo y minimapa, con exportación de captura PNG cenital además de CSV/JSON de línea de tiempo e informe.
+- [x] Comparador A/B con 3/5/10/20 semillas: medias ± desviación estándar de daño/DPS/curación/HPS/recibido/DTPS/supervivientes/supervivencia/tiempo de muerte/lanzamientos/overheal/escudos, prueba de significancia aproximada (z bilateral, IC 95 %, p) e informe CSV/JSON.
+- [x] Dos mapas nuevos (Garganta de Cristal y Calzada de Ceniza) con cuellos de botella y cobertura, validados contra obstáculos y zonas.
+- [x] Modos de objetivo: **Captura de puntos** (zonas disputadas, captura de 2,5 s, 2 puntos/s por zona, meta 150) y **Reliquia** (recoger, llevar a base, soltar al morir, reaparecer, meta 3); terminan por puntuación o eliminación y aparecen en HUD, resultado, replay y CSV.
+- [x] Jefes con dos transiciones de fase observables (70 % y 35 %): nombre propio, refuerzo acumulativo de daño/poder/velocidad/enfriamientos, escudo, evento de timeline/log y menor intervalo de decisión de la IA para telegraphs encadenados; 1vBoss/5vBoss/20vBoss siguen terminando sin errores.
+- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total **125 tests en 18 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
 
 ### Estado del Sprint B
 

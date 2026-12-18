@@ -1,6 +1,7 @@
 import { items, rules, spells } from '../data';
 import { Rng } from './rng';
-import { getMap, MAPS, type BattleMap, type MapObstacle } from './maps';
+import { bossPhaseSteps } from './bosses';
+import { getMap, MAPS, pointZonesFor, freeRelicSpawn, type BattleMap, type MapObstacle } from './maps';
 import {
   armorSource, ccDuration, computeBuildStats, consumableSource, damageFactor, effectiveCooldown,
   healingFactor, resistancePoints, weaponSource, type BuiltLoadout,
@@ -9,13 +10,23 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, MatchResult, OrderType, ProjectileVisual, QueuedOrder, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitState, Vec2 } from './types';
 import { findPath, segmentClear } from './navigation';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
 import { arr, clampLen, clampNum, dist, dist2, len, norm, num, sub, add, scale, hashString } from './util';
 
 const TICK = 0.05;
+/** Intervalo de muestreo de la línea de tiempo (curvas, recorridos y heatmap). */
+export const TIMELINE_STEP = 0.5;
+/** Reglas del modo de objetivo. */
+export const POINT_CAPTURE_SECONDS = 2.5;
+export const POINT_RATE_PER_SECOND = 2;
+export const DEFAULT_POINT_TARGET = 150;
+export const RELIC_DEFAULT_TARGET = 3;
+export const RELIC_RESPAWN_SECONDS = 6;
+export const RELIC_PICKUP_RADIUS = 1.25;
+export const RELIC_BASE_RADIUS = 2.8;
 
 export interface WorldSetup {
   mode: GameMode;
@@ -25,6 +36,10 @@ export interface WorldSetup {
   mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] };
   seed?: number;
   maxDuration?: number;
+  /** Regla de victoria: eliminación (por defecto), puntos o reliquia. */
+  objective?: ObjectiveKind;
+  /** Puntuación objetivo para ganar (puntos o reliquias entregadas). */
+  objectiveTarget?: number;
   /**
    * Zonas de aviso (telegráfico) para habilidades de área de los equipos indicados:
    * marcan la zona de efecto/daño y retrasan su resolución para poder reaccionar.
@@ -98,6 +113,8 @@ export class World {
   readonly map: BattleMap;
   readonly mode: GameMode;
   readonly maxDuration: number;
+  readonly objective: ObjectiveKind;
+  readonly objectiveTarget: number;
   readonly rng: Rng;
   readonly units: UnitState[] = [];
   readonly unitById = new Map<string, UnitState>();
@@ -135,17 +152,36 @@ export class World {
   /** true mientras se resuelven los ticks de un turno WEGO. */
   inTurnResolution = false;
   /** Configuración inicial (para guardar y reproducir replays deterministas). */
-  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number } };
+  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number };
   /** Órdenes aplicadas durante la partida, en orden (incluye IA). */
   recordedCommands: Command[] = [];
   /** Señales de audio procedural (solo visual/UI; no afectan a la simulación). */
   readonly sfx: SfxCue[] = [];
   private sfxSeq = 1;
+  // ── Análisis: línea de tiempo, eventos y mapa de calor ──────────────────
+  /** Muestras periódicas deterministas para gráficas, repeticiones y heatmap. */
+  readonly timelineSamples: TimelineSample[] = [];
+  /** Eventos marcables en la línea de tiempo (bajas, lanzamientos, fases de jefe, objetivo). */
+  readonly timelineEvents: TimelineEvent[] = [];
+  private timelineEventSeq = 1;
+  private nextTimelineAt = TIMELINE_STEP;
+  private heatCols = 0;
+  private heatRows = 0;
+  private damageHeat: number[] = [];
+  private heatDeaths: Array<{ x: number; y: number; team: TeamId; t: number }> = [];
+  // ── Objetivo: captura de puntos y reliquia ───────────────────────────────
+  objectiveZones: ObjectiveZoneState[] = [];
+  points: [number, number] = [0, 0];
+  relic: RelicState | null = null;
 
   constructor(setup: WorldSetup) {
     this.map = getMap(setup.mapId ?? MAPS[0].id);
     this.mode = setup.mode;
     this.maxDuration = setup.maxDuration ?? 300;
+    this.objective = setup.objective === 'points' || setup.objective === 'relic' ? setup.objective : 'elimination';
+    this.objectiveTarget = Math.max(1, Math.round(
+      setup.objectiveTarget ?? (this.objective === 'points' ? DEFAULT_POINT_TARGET : this.objective === 'relic' ? RELIC_DEFAULT_TARGET : 0),
+    ));
     const seed = setup.seed ?? hashString(setup.mode + ':' + (setup.mapId ?? ''));
     this.rng = new Rng(seed);
     const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -156,7 +192,24 @@ export class World {
       teams: { a: clone(setup.teams.a), b: clone(setup.teams.b) },
       mobs: setup.mobs ? clone(setup.mobs) : undefined,
       telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
+      ...(this.objective !== 'elimination' ? { objective: this.objective, objectiveTarget: this.objectiveTarget } : {}),
     };
+    // Rejilla de calor de daño recibido (celdas de 1 m).
+    this.heatCols = Math.max(1, Math.ceil(this.map.width));
+    this.heatRows = Math.max(1, Math.ceil(this.map.height));
+    this.damageHeat = new Array(this.heatCols * this.heatRows).fill(0);
+    if (this.objective === 'points') {
+      this.objectiveZones = pointZonesFor(this.map).map((z, i) => ({
+        id: 'zone-' + (i + 1), name: z.name, pos: { x: z.x, y: z.y }, radius: z.r,
+        owner: null, progress: 0, progressTeam: null, contested: false, present: [0, 0],
+      }));
+    } else if (this.objective === 'relic') {
+      const home = freeRelicSpawn(this.map);
+      this.relic = {
+        pos: { ...home }, home: { ...home }, carrierId: null, state: 'ready',
+        respawnAt: 0, canPickupAt: 0, captures: [0, 0], target: this.objectiveTarget,
+      };
+    }
     const teams: Build[][] = [setup.teams.a, setup.teams.b];
     for (const t of [0, 1] as TeamId[]) {
       const builds = teams[t];
@@ -187,6 +240,10 @@ export class World {
     }
     for (const unit of this.units) this.applyFood(unit);
     this.log('Comenzo la batalla ' + this.mode + ' en ' + this.map.name + '.', undefined, 'system');
+    if (this.objective === 'points') this.log('Objetivo: capturar y mantener las zonas de control hasta ' + this.objectiveTarget + ' puntos.', undefined, 'system');
+    else if (this.objective === 'relic') this.log('Objetivo: llevar la reliquia a tu base ' + this.objectiveTarget + ' veces.', undefined, 'system');
+    this.recordTimelineSample();
+    this.nextTimelineAt = TIMELINE_STEP;
   }
 
   private spawnPositions(team: TeamId, n: number): Vec2[] {
@@ -539,6 +596,11 @@ export class World {
     const dealt = dmg - Math.max(0, remaining - hpLoss);
     if (attacker) attacker.statsTotals.damageDealt += dealt;
     target.statsTotals.damageTaken += dealt;
+    if (dealt > 0) {
+      const cellX = Math.max(0, Math.min(this.heatCols - 1, Math.floor(target.pos.x)));
+      const cellY = Math.max(0, Math.min(this.heatRows - 1, Math.floor(target.pos.y)));
+      this.damageHeat[cellY * this.heatCols + cellX] += dealt;
+    }
     if (attacker && dealt > 0) {
       const statId = opts.isAuto ? 'AUTO' : (opts.spellId ?? '');
       const statName = opts.isAuto ? 'Ataque básico' : (opts.spellName ?? (opts.isReflect ? 'Reflejo' : 'Otros'));
@@ -694,9 +756,13 @@ export class World {
     target.pendingSoulLink = undefined;
     for (const ab of Object.values(target.abilities)) if (ab) ab.combo = null;
     target.deathAt = this.time;
+    this.heatDeaths.push({ x: target.pos.x, y: target.pos.y, team: target.team, t: this.time });
+    if (this.relic?.carrierId === target.id) this.dropRelic(target.pos);
     this.emitSfx('death', { team: target.team, power: target.isBoss ? 1 : 0.6 });
     if (killer) killer.statsTotals.kills += 1;
-    this.log((killer ? killer.displayName : 'El entorno') + ' eliminó a ' + target.displayName + '.', killer?.team, 'kill');
+    const killText = (killer ? killer.displayName : 'El entorno') + ' eliminó a ' + target.displayName + '.';
+    this.log(killText, killer?.team, 'kill');
+    this.recordTimelineEvent({ kind: 'kill', team: killer?.team, unitId: target.id, text: killText, pos: { ...target.pos } });
     this.oval('burst', target.pos, 0.7, { radius: 1.2, color: target.team === 0 ? this.map.theme.teamA : this.map.theme.teamB });
     this.checkElimination();
   }
@@ -1329,6 +1395,13 @@ export class World {
   beginSpell(caster: UnitState, abilityKey: AbilityKey | undefined, source: SpellSource, sp: RawSpell, targetUnit: UnitState | undefined, targetPos: Vec2, dir: Vec2, opts: { free?: boolean } = {}): void {
     this.abilityStat(caster, sp.uniquename, sp.name.es).casts += 1;
     this.emitSfx(this.spellSfxKind(sp, caster), { team: caster.team, power: 0.65 });
+    if (abilityKey) {
+      this.recordTimelineEvent({
+        kind: 'cast', team: caster.team, unitId: caster.id, spellId: sp.uniquename,
+        text: caster.displayName + ' lanzó ' + (caster.abilities[abilityKey]?.label?.es ?? sp.name.es) + '.',
+        pos: { ...caster.pos },
+      });
+    }
     const tk = targetKind(sp);
     const ctx: ExecCtx = {
       caster, source, rootSpellId: sp.uniquename, rootName: sp.name.es, targetUnit, targetPos, dir, depth: 0, abilityKey,
@@ -2450,6 +2523,7 @@ export class World {
     } as unknown as Build;
     return {
       id, team, isBoss: true, bossId: boss.id, bossScale: { hp: spec.hpScale, dmg: spec.dmgScale },
+      bossPhase: 1, bossPhaseName: 'Fase inicial',
       displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + boss.name.es,
       build: syntheticBuild, stats: stats as any, hp, energy: 99999, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),
@@ -2598,6 +2672,289 @@ export class World {
     return true;
   }
 
+  // ── Análisis: línea de tiempo, eventos y mapa de calor ──────────────────
+  private recordTimelineEvent(ev: Omit<TimelineEvent, 'id' | 't' | 'tick'>): void {
+    if (ev.kind === 'cast' && this.timelineEvents.length >= 3500) return;
+    if (this.timelineEvents.length >= 6000) return;
+    this.timelineEvents.push({
+      id: this.timelineEventSeq++, t: Math.round(this.time * 1000) / 1000, tick: this.tick, ...ev,
+    });
+  }
+
+  private teamTimelineSample(team: TeamId): TimelineTeamSample {
+    let hp = 0, maxHp = 0, alive = 0, damage = 0, healing = 0, damageTaken = 0, overheal = 0, shieldAbsorbed = 0;
+    for (const u of this.units) {
+      if (u.team !== team) continue;
+      maxHp += this.effectiveMaxHealth(u);
+      if (u.alive) { hp += u.hp; alive += 1; }
+      damage += u.statsTotals.damageDealt;
+      healing += u.statsTotals.healingDone;
+      damageTaken += u.statsTotals.damageTaken;
+      overheal += u.statsTotals.overheal;
+      shieldAbsorbed += u.statsTotals.shieldAbsorbed;
+    }
+    const objective = this.objective === 'points' ? this.points[team] : this.objective === 'relic' ? (this.relic?.captures[team] ?? 0) : 0;
+    return {
+      hp: Math.round(hp), maxHp: Math.round(maxHp), alive, damage: Math.round(damage), healing: Math.round(healing),
+      damageTaken: Math.round(damageTaken), overheal: Math.round(overheal), shieldAbsorbed: Math.round(shieldAbsorbed),
+      objective: Math.round(objective * 10) / 10,
+    };
+  }
+
+  private buildTimelineSample(): TimelineSample {
+    const teams: [TimelineTeamSample, TimelineTeamSample] = [this.teamTimelineSample(0), this.teamTimelineSample(1)];
+    const units: TimelineSample['units'] = {};
+    for (const u of this.units) {
+      units[u.id] = { x: Math.round(u.pos.x * 100) / 100, y: Math.round(u.pos.y * 100) / 100, hp: Math.round(u.hp), alive: u.alive };
+    }
+    const sample: TimelineSample = { t: Math.round(this.time * 1000) / 1000, tick: this.tick, teams, units };
+    if (this.objective === 'points') {
+      sample.objective = {
+        points: [Math.round(this.points[0] * 10) / 10, Math.round(this.points[1] * 10) / 10],
+        zones: this.objectiveZones.map((z) => ({ owner: z.owner, progress: Math.round(z.progress * 100) / 100 })),
+      };
+    } else if (this.objective === 'relic' && this.relic) {
+      sample.objective = {
+        relic: {
+          x: Math.round(this.relic.pos.x * 100) / 100, y: Math.round(this.relic.pos.y * 100) / 100,
+          state: this.relic.state, carrierId: this.relic.carrierId,
+        },
+      };
+    }
+    return sample;
+  }
+
+  private recordTimelineSample(): void {
+    const sample = this.buildTimelineSample();
+    const last = this.timelineSamples[this.timelineSamples.length - 1];
+    if (last && Math.abs(last.t - sample.t) < 1e-6) this.timelineSamples[this.timelineSamples.length - 1] = sample;
+    else this.timelineSamples.push(sample);
+  }
+
+  private recordTimelineIfDue(): void {
+    while (this.time + 1e-9 >= this.nextTimelineAt) {
+      this.recordTimelineSample();
+      this.nextTimelineAt += TIMELINE_STEP;
+    }
+  }
+
+  /** Datos agregados del mapa de calor posicional: daño recibido, bajas y recorridos. */
+  heatmapData(): HeatmapData {
+    const cells: HeatmapData['cells'] = [];
+    let maxDamage = 0;
+    for (let y = 0; y < this.heatRows; y++) {
+      for (let x = 0; x < this.heatCols; x++) {
+        const value = this.damageHeat[y * this.heatCols + x];
+        if (value <= 0) continue;
+        maxDamage = Math.max(maxDamage, value);
+        cells.push({ x: x + 0.5, y: y + 0.5, value, damage: Math.round(value) });
+      }
+    }
+    const trails: Record<string, Vec2[]> = {};
+    for (const s of this.timelineSamples) {
+      for (const [id, u] of Object.entries(s.units)) {
+        (trails[id] ??= []).push({ x: u.x, y: u.y });
+      }
+    }
+    return {
+      cellSize: 1, cols: this.heatCols, rows: this.heatRows, maxDamage, cells,
+      deaths: this.heatDeaths.map((d) => ({ ...d })), trails,
+    };
+  }
+
+  // ── Objetivo: puntos y reliquia ─────────────────────────────────────────
+  private teamBase(team: TeamId): Vec2 {
+    return { x: team === 0 ? 4.2 : this.map.width - 4.2, y: this.map.height / 2 };
+  }
+
+  private dropRelic(pos: Vec2): void {
+    const r = this.relic;
+    if (!r) return;
+    r.carrierId = null;
+    r.state = 'dropped';
+    r.pos = this.clampToMap({ x: pos.x, y: pos.y });
+    r.canPickupAt = this.time + 1.0;
+    r.respawnAt = 0;
+    const text = 'La reliquia cayó al suelo.';
+    this.log(text, undefined, 'system');
+    this.recordTimelineEvent({ kind: 'objective', text: text + ' Queda libre para quien la recoja.', pos: { ...r.pos } });
+  }
+
+  private updateObjective(dt: number): void {
+    if (this.result || this.objective === 'elimination') return;
+    if (this.objective === 'points') {
+      for (const zone of this.objectiveZones) {
+        let c0 = 0; let c1 = 0;
+        for (const u of this.units) {
+          if (!u.alive) continue;
+          if (dist(u.pos, zone.pos) <= zone.radius) { if (u.team === 0) c0++; else c1++; }
+        }
+        zone.present = [c0, c1];
+        zone.contested = c0 > 0 && c1 > 0;
+        if (zone.contested) {
+          zone.progress = Math.max(0, zone.progress - dt * 0.5);
+          if (zone.progress <= 0) zone.progressTeam = null;
+          continue;
+        }
+        const presentTeam: TeamId | null = c0 > 0 ? 0 : c1 > 0 ? 1 : null;
+        if (presentTeam === null) {
+          zone.progress = Math.max(0, zone.progress - dt * 0.5);
+          if (zone.progress <= 0) zone.progressTeam = null;
+          continue;
+        }
+        if (zone.owner === presentTeam) {
+          zone.progress = 0; zone.progressTeam = null;
+          continue;
+        }
+        if (zone.progressTeam !== presentTeam) { zone.progressTeam = presentTeam; zone.progress = 0; }
+        zone.progress = Math.min(1, zone.progress + dt / POINT_CAPTURE_SECONDS);
+        if (zone.progress >= 1 - 1e-9) {
+          zone.owner = presentTeam;
+          zone.progress = 0;
+          zone.progressTeam = null;
+          const text = (presentTeam === 0 ? 'Azul' : 'Rojo') + ' capturó ' + zone.name + '.';
+          this.log(text, presentTeam, 'system');
+          this.recordTimelineEvent({ kind: 'objective', team: presentTeam, text, pos: { ...zone.pos } });
+          this.oval('ring', zone.pos, 0.8, { radius: zone.radius, color: this.teamColor(presentTeam) });
+          this.oval('burst', zone.pos, 0.6, { radius: zone.radius * 0.5, color: this.teamColor(presentTeam) });
+          this.floatingText(zone.pos, '¡Capturado!', this.teamColor(presentTeam));
+          this.emitSfx('telegraph', { team: presentTeam, power: 0.55 });
+        }
+      }
+      const gain: [number, number] = [0, 0];
+      for (const zone of this.objectiveZones) {
+        if (zone.owner !== null && !zone.contested) gain[zone.owner] += dt * POINT_RATE_PER_SECOND;
+      }
+      this.points[0] += gain[0];
+      this.points[1] += gain[1];
+      const t = this.objectiveTarget;
+      if (this.points[0] >= t - 1e-9 || this.points[1] >= t - 1e-9) {
+        const a = this.points[0]; const b = this.points[1];
+        const winner: TeamId | null = a === b ? null : a > b ? 0 : 1;
+        this.finish(winner, 'points');
+      }
+      return;
+    }
+    // ── Reliquia ──
+    const r = this.relic;
+    if (!r) return;
+    if (r.state === 'respawning') {
+      if (this.time + 1e-9 >= r.respawnAt) {
+        r.state = 'ready';
+        r.pos = { ...r.home };
+        r.canPickupAt = this.time;
+        r.respawnAt = 0;
+        const text = 'La reliquia reaparece en el centro del mapa.';
+        this.log(text, undefined, 'system');
+        this.recordTimelineEvent({ kind: 'objective', text, pos: { ...r.pos } });
+        this.oval('ring', r.pos, 0.6, { radius: 1.4, color: '#ffd166' });
+      }
+      return;
+    }
+    if (r.state === 'carried') {
+      const carrier = this.get(r.carrierId);
+      if (!carrier || !carrier.alive) { this.dropRelic(r.pos); return; }
+      r.pos = { ...carrier.pos };
+      const base = this.teamBase(carrier.team);
+      if (dist(carrier.pos, base) <= RELIC_BASE_RADIUS) {
+        r.captures[carrier.team] += 1;
+        const capture = r.captures[carrier.team];
+        const text = carrier.displayName + ' entregó la reliquia en la base (' + r.captures[0] + '–' + r.captures[1] + ').';
+        this.log(text, carrier.team, 'system');
+        this.recordTimelineEvent({ kind: 'objective', team: carrier.team, unitId: carrier.id, text, pos: { ...base } });
+        this.oval('ring', base, 0.9, { radius: RELIC_BASE_RADIUS, color: this.teamColor(carrier.team) });
+        this.oval('burst', base, 0.7, { radius: 1.5, color: this.teamColor(carrier.team) });
+        this.floatingText(base, '¡Reliquia entregada!', '#ffd166');
+        this.emitSfx('telegraph', { team: carrier.team, power: 0.95 });
+        if (capture >= r.target) {
+          this.finish(carrier.team, 'relic');
+          return;
+        }
+        r.carrierId = null;
+        r.state = 'respawning';
+        r.pos = { ...r.home };
+        r.respawnAt = this.time + RELIC_RESPAWN_SECONDS;
+        r.canPickupAt = r.respawnAt;
+      }
+      return;
+    }
+    if (this.time + 1e-9 < r.canPickupAt) return;
+    let best: UnitState | null = null;
+    let bestD = Infinity;
+    for (const u of this.units) {
+      if (!u.alive) continue;
+      const d = dist(u.pos, r.pos);
+      if (d > RELIC_PICKUP_RADIUS) continue;
+      if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && best && u.id < best.id)) { best = u; bestD = d; }
+    }
+    if (best) {
+      r.carrierId = best.id;
+      r.state = 'carried';
+      r.pos = { ...best.pos };
+      const text = best.displayName + ' tomó la reliquia.';
+      this.log(text, best.team, 'system');
+      this.recordTimelineEvent({ kind: 'objective', team: best.team, unitId: best.id, text, pos: { ...r.pos } });
+      this.oval('ring', r.pos, 0.6, { radius: 1.2, color: '#ffd166' });
+      this.floatingText(best.pos, '¡Reliquia!', '#ffd166');
+      this.emitSfx('telegraph', { team: best.team, power: 0.7 });
+    }
+  }
+
+  /** Puntuación actual de objetivo (puntos o reliquias), o undefined en eliminación. */
+  objectiveScore(): [number, number] | undefined {
+    if (this.objective === 'points') return [Math.round(this.points[0]), Math.round(this.points[1])];
+    if (this.objective === 'relic') return this.relic ? [this.relic.captures[0], this.relic.captures[1]] : [0, 0];
+    return undefined;
+  }
+
+  objectiveLabel(): string {
+    if (this.objective === 'points') return 'Captura de puntos';
+    if (this.objective === 'relic') return 'Reliquia';
+    return 'Eliminación';
+  }
+
+  /** Comprueba umbrales de vida de los jefes y aplica sus cambios de fase. */
+  private checkBossPhases(): void {
+    for (const unit of this.units) {
+      if (!unit.isBoss || !unit.alive || !unit.bossId) continue;
+      const frac = unit.hp / Math.max(1, this.effectiveMaxHealth(unit));
+      let phase = unit.bossPhase ?? 1;
+      const steps = bossPhaseSteps(unit.bossId);
+      while (phase < 3) {
+        const next = steps.find((s) => s.phase === phase + 1);
+        if (!next || frac > next.threshold + 1e-9) break;
+        phase = next.phase;
+        unit.bossPhase = phase;
+        unit.bossPhaseName = next.name;
+        unit.stats.attackDamage *= next.damageMult;
+        unit.stats.abilityPowerWeapon *= next.damageMult;
+        unit.stats.cooldownReduction = Math.min(0.8, unit.stats.cooldownReduction + next.cooldownRateAdd);
+        unit.stats.moveSpeed *= next.speedMult;
+        const boostedSources = new Set<SpellSource>();
+        for (const ab of Object.values(unit.abilities)) {
+          if (!ab) continue;
+          ab.cooldown.remaining *= 0.4;
+          // Las habilidades del jefe comparten un mismo SpellSource: se refuerza una sola vez.
+          if (!boostedSources.has(ab.source)) { boostedSources.add(ab.source); ab.source.abilityPower *= next.damageMult; }
+        }
+        const shieldAmt = Math.max(1, Math.round(this.effectiveMaxHealth(unit) * next.shieldFraction));
+        unit.statuses.push({
+          uid: this.nextStatus++, kind: 'shield', spellId: 'BOSS_PHASE_' + phase,
+          spellName: 'Fase ' + phase + ' · ' + next.name, category: 'buff', sourceUnitId: unit.id, sourceTeam: unit.team,
+          sourceItemId: 'BOSS', appliedAt: this.time, duration: 12, remaining: 12,
+          shield: { initial: shieldAmt, remaining: shieldAmt },
+        });
+        this.oval('ring', unit.pos, 0.9, { radius: Math.max(1.4, unit.radius * 2), color: '#ff9a6a' });
+        this.oval('burst', unit.pos, 0.7, { radius: Math.max(1, unit.radius), color: '#ffd08a' });
+        this.floatingText(unit.pos, 'Fase ' + phase + ' · ' + next.name, '#ffbd7a');
+        this.emitSfx('telegraph', { team: unit.team, power: 1 });
+        const text = unit.displayName + ' entra en la fase ' + phase + ' · ' + next.name + '.';
+        this.log(text, unit.team, 'cast');
+        this.recordTimelineEvent({ kind: 'bossPhase', team: unit.team, unitId: unit.id, text: 'Fase ' + phase + ' · ' + next.name, pos: { ...unit.pos } });
+      }
+    }
+  }
+
   step(dt = TICK): void {
     if (this.result) return;
     this.time += dt;
@@ -2648,7 +3005,10 @@ export class World {
       this.links = this.links.filter((l) => this.time <= l.expiresAt && this.get(l.aId)?.alive && this.get(l.bId)?.alive);
     }
     this.separateUnits();
+    this.checkBossPhases();
+    if (!this.result) this.updateObjective(dt);
     this.updateVisuals(dt);
+    this.recordTimelineIfDue();
     this.checkTimeout();
   }
 
@@ -2919,9 +3279,12 @@ export class World {
   private finish(winner: TeamId | null, reason: MatchResult['reason']): void {
     if (this.result) return;
     const score: [number, number] = [this.aliveOn(0), this.aliveOn(1)];
-    this.result = { winner, reason, score, duration: this.time };
+    const objectiveScore = this.objective !== 'elimination' ? this.objectiveScore() : undefined;
+    this.result = { winner, reason, score, duration: this.time, ...(objectiveScore ? { objectiveScore } : {}) };
     this.emitSfx('finish', { team: winner ?? undefined, power: reason === 'timeout' ? 0.6 : 1 });
-    this.log(winner === null ? 'Empate.' : 'Victoria del equipo ' + (winner === 0 ? 'Azul' : 'Rojo') + ' (' + score[0] + '-' + score[1] + ').', winner ?? undefined, 'system');
+    const scoreText = objectiveScore ? ' · objetivo ' + objectiveScore[0] + '-' + objectiveScore[1] : '';
+    this.log(winner === null ? 'Empate.' : 'Victoria del equipo ' + (winner === 0 ? 'Azul' : 'Rojo') + ' (' + score[0] + '-' + score[1] + scoreText + ').', winner ?? undefined, 'system');
+    this.recordTimelineSample();
   }
 
   private checkElimination(): void {
@@ -2939,7 +3302,11 @@ export class World {
     const a = this.aliveOn(0);
     const b = this.aliveOn(1);
     let winner: TeamId | null = null;
-    if (a !== b) winner = a > b ? 0 : 1;
+    const obj = this.objective !== 'elimination' ? this.objectiveScore() : undefined;
+    if (obj && obj[0] !== obj[1]) {
+      // En modos de objetivo, al agotarse el tiempo gana quien más puntos/reliquias tenga.
+      winner = obj[0] > obj[1] ? 0 : 1;
+    } else if (a !== b) winner = a > b ? 0 : 1;
     else {
       const ha = this.teamHealthFraction(0);
       const hb = this.teamHealthFraction(1);

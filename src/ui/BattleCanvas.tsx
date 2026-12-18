@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import type { World } from '../engine/world';
-import type { AbilityKey, Command, TeamId, TelegraphZone, UnitState, Vec2 } from '../engine/types';
+import type { AbilityKey, Command, HeatmapData, TeamId, TelegraphZone, UnitState, Vec2 } from '../engine/types';
+import type { HeatmapMode } from './exportImage';
 import type { MapObstacle, Theme } from '../engine/maps';
 import { rangeOf, targetingInfo, type TargetKind, type Shape } from '../engine/spellmath';
 import { dataset, iconUrl, items, spells } from '../data';
@@ -34,6 +35,8 @@ interface Props {
   /** Cámara de la vista de batalla (cenital o isométrica con giro y zoom). */
   view: BattleView;
   setView: Dispatch<SetStateAction<BattleView>>;
+  /** Capa de análisis superpuesta en el campo (mapa de calor / recorridos). */
+  heatmapMode?: HeatmapMode;
 }
 
 interface UnitDrawState {
@@ -53,6 +56,7 @@ interface CanvasState extends UnitDrawState {
   aim: AimState | null;
   plannedCommands: Command[];
   showMoveRanges: boolean;
+  heatmapMode: HeatmapMode;
   hoverId: string | null;
   drag: null | { x0: number; y0: number; x1: number; y1: number; sx0: number; sy0: number; sx1: number; sy1: number };
   rotate: null | { startX: number; startYaw: number; pointerId: number };
@@ -146,17 +150,19 @@ function polygonPath(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.closePath();
 }
 
-export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActiveUnit, activeUnitId, aim, setAim, issueCommand, plannedCommands = [], showMoveRanges = false, onHoverUnit, view, setView }: Props) {
+export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActiveUnit, activeUnitId, aim, setAim, issueCommand, plannedCommands = [], showMoveRanges = false, onHoverUnit, view, setView, heatmapMode = 'off' }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
+  const heatCacheRef = useRef<{ world: World; version: number; data: HeatmapData } | null>(null);
   const stateRef = useRef<CanvasState>({
     selectedIds,
     aim,
     activeUnitId,
     plannedCommands: plannedCommands as Command[],
     showMoveRanges,
+    heatmapMode,
     hoverId: null,
     drag: null,
     rotate: null,
@@ -174,6 +180,7 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
   s.activeUnitId = activeUnitId;
   s.plannedCommands = plannedCommands;
   s.showMoveRanges = showMoveRanges;
+  s.heatmapMode = heatmapMode;
 
   const dprNow = () => Math.min(2, window.devicePixelRatio || 1);
 
@@ -460,6 +467,17 @@ export function BattleCanvas({ world, localTeam, selectedIds, onSelect, onActive
       // Zonas de salida.
       drawZoneM(ctx, 1, 1, W * 0.15, H - 1, theme.teamA, d, proj, 'blue');
       drawZoneM(ctx, W - 1, 1, W * 0.85, H - 1, theme.teamB, d, proj, 'red');
+
+      // Objetivo (zonas de captura / reliquia) y capa de mapa de calor / recorridos.
+      let heatData: HeatmapData | null = null;
+      if (st.heatmapMode !== 'off') {
+        const cache = heatCacheRef.current;
+        if (!cache || cache.world !== world || cache.version !== world.version || world.version < cache.version) {
+          heatCacheRef.current = { world, version: world.version, data: world.heatmapData() };
+        }
+        heatData = heatCacheRef.current?.data ?? null;
+      }
+      drawAnalysisGround(ctx, world, st.heatmapMode, st.selectedIds, heatData, d, proj, gw);
 
       // Sombras de obstáculos en modo isométrico (los cuerpos se dibujan ordenados por profundidad).
       if (viewNow.mode === 'iso') {
@@ -1178,7 +1196,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-/** Zona de salida dibujada en coordenadas de mundo (metros) bajo la transformación del suelo. */
+/** Zonas de salida dibujada en coordenadas de mundo (metros) bajo la transformación del suelo. */
 function drawZoneM(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, _color: string, d: number, proj: Projection, side: 'blue' | 'red') {
   ctx.save();
   const rgb = side === 'blue' ? '78,168,255' : '255,91,91';
@@ -1192,6 +1210,99 @@ function drawZoneM(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: nu
   ctx.lineWidth = gw(1.5 * d);
   ctx.setLineDash([gw(7 * d), gw(7 * d)]);
   ctx.beginPath(); ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  ctx.restore();
+}
+
+function teamRgba(team: TeamId, alpha: number): string {
+  return team === 0 ? 'rgba(78,168,255,' + alpha + ')' : 'rgba(255,91,91,' + alpha + ')';
+}
+
+/**
+ * Dibuja en coordenadas de mundo (bajo la transformación del suelo) las zonas
+ * de objetivo y la capa de análisis posicional (daño recibido, bajas o recorridos).
+ */
+function drawAnalysisGround(
+  ctx: CanvasRenderingContext2D, world: World, mode: HeatmapMode, selectedIds: string[],
+  heat: HeatmapData | null, d: number, proj: Projection, gw: (px: number) => number,
+) {
+  const W = world.map.width;
+  const H = world.map.height;
+  ctx.save();
+  // Zonas de captura (modo puntos).
+  if (world.objective === 'points') {
+    for (const z of world.objectiveZones) {
+      const col = z.owner === 0 ? '#4ea8ff' : z.owner === 1 ? '#ff5b5b'
+        : z.progressTeam === 0 ? '#8fd0ff' : z.progressTeam === 1 ? '#ff9b9b' : '#e6c06e';
+      const fillRgb = z.owner === 0 ? '78,168,255' : z.owner === 1 ? '255,91,91' : z.progressTeam === 0 ? '143,208,255' : z.progressTeam === 1 ? '255,155,155' : '230,192,110';
+      ctx.beginPath(); ctx.arc(z.pos.x, z.pos.y, z.radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(' + fillRgb + ',0.11)'; ctx.fill();
+      ctx.strokeStyle = rgba(col, 0.62); ctx.lineWidth = gw(1.8 * d); ctx.setLineDash([gw(7 * d), gw(5 * d)]); ctx.lineDashOffset = -world.time * gw(8 * d); ctx.stroke(); ctx.setLineDash([]);
+      if (z.progress > 0 && z.progressTeam !== null) {
+        ctx.beginPath(); ctx.arc(z.pos.x, z.pos.y, z.radius * 0.78, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * z.progress);
+        ctx.strokeStyle = teamRgba(z.progressTeam, 0.95); ctx.lineWidth = gw(3.4 * d); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+      }
+      ctx.fillStyle = rgba(col, 0.9); ctx.font = '600 ' + gw(10 * d) + 'px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText((z.contested ? '⚔ ' : '') + z.name, z.pos.x, z.pos.y - z.radius - gw(7 * d));
+    }
+  } else if (world.objective === 'relic' && world.relic) {
+    const r = world.relic;
+    for (const t of [0, 1] as const) {
+      const bx = t === 0 ? 4.2 : W - 4.2; const by = H / 2;
+      ctx.beginPath(); ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = teamRgba(t, 0.08); ctx.fill();
+      ctx.strokeStyle = teamRgba(t, 0.55); ctx.lineWidth = gw(1.7 * d); ctx.setLineDash([gw(7 * d), gw(6 * d)]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = teamRgba(t, 0.85); ctx.font = '600 ' + gw(9 * d) + 'px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(t === 0 ? 'Base azul' : 'Base roja', bx, by + 2.8 + gw(8 * d));
+    }
+    const pulse = 0.55 + 0.45 * Math.sin(world.time * 4.2);
+    const hidden = r.state === 'respawning';
+    ctx.globalAlpha = hidden ? 0.32 : 1;
+    ctx.beginPath(); ctx.arc(r.pos.x, r.pos.y, 0.95 + pulse * 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,209,102,' + (0.10 + 0.10 * pulse).toFixed(3) + ')'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,209,102,0.85)'; ctx.lineWidth = gw(2 * d); ctx.stroke();
+    ctx.save();
+    ctx.translate(r.pos.x, r.pos.y); ctx.rotate(Math.PI / 4 + world.time * 0.7);
+    ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#4a3200'; ctx.lineWidth = gw(1.4 * d);
+    ctx.fillRect(-0.34, -0.34, 0.68, 0.68); ctx.strokeRect(-0.34, -0.34, 0.68, 0.68);
+    ctx.restore();
+    ctx.fillStyle = '#ffe6a3'; ctx.font = '700 ' + gw(9 * d) + 'px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(hidden ? 'Reliquia · reaparece ' + Math.max(0, r.respawnAt - world.time).toFixed(1) + ' s' : r.state === 'carried' ? 'Reliquia · llevada' : 'Reliquia', r.pos.x, r.pos.y - 1.35);
+    ctx.globalAlpha = 1;
+  }
+  if (!heat || mode === 'off') { ctx.restore(); return; }
+  if (mode === 'damage') {
+    const max = Math.max(1, heat.maxDamage);
+    for (const c of heat.cells) {
+      const k = Math.sqrt(c.value / max);
+      const r = Math.round(120 + 135 * k); const g = Math.round(150 * (1 - k) + 30); const b = Math.round(60 * (1 - k));
+      ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + (0.10 + 0.62 * k).toFixed(3) + ')';
+      ctx.fillRect(c.x - 0.5, c.y - 0.5, 1.02, 1.02);
+    }
+  } else if (mode === 'deaths') {
+    for (const death of heat.deaths) {
+      ctx.beginPath(); ctx.arc(death.x, death.y, 0.58, 0, Math.PI * 2);
+      ctx.fillStyle = teamRgba(death.team, 0.5); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,161,0.9)'; ctx.lineWidth = gw(1.5 * d); ctx.stroke();
+      const s = 0.26;
+      ctx.strokeStyle = 'rgba(255,240,220,0.9)'; ctx.lineWidth = gw(1.3 * d);
+      ctx.beginPath(); ctx.moveTo(death.x - s, death.y - s); ctx.lineTo(death.x + s, death.y + s); ctx.moveTo(death.x + s, death.y - s); ctx.lineTo(death.x - s, death.y + s); ctx.stroke();
+    }
+  } else if (mode === 'trails') {
+    const teamOf = new Map(world.units.map((u) => [u.id, u.team] as const));
+    const selected = new Set(selectedIds);
+    for (const [id, pts] of Object.entries(heat.trails)) {
+      if (pts.length < 2) continue;
+      const isSel = selected.has(id);
+      ctx.beginPath();
+      pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+      ctx.strokeStyle = teamRgba(teamOf.get(id) ?? 0, isSel ? 0.85 : 0.3);
+      ctx.lineWidth = gw((isSel ? 2.8 : 1.3) * d);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 

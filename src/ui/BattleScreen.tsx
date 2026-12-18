@@ -11,6 +11,8 @@ import type { TurnSyncState } from '../net/client';
 import { BattleCanvas, type AimState } from './BattleCanvas';
 import { BattleSummaryPanel } from './BattleSummaryPanel';
 import { BattleMinimap } from './BattleMinimap';
+import { BattleTimelinePanel } from './TimelineCharts';
+import { exportBattleSnapshot, type HeatmapMode } from './exportImage';
 import { SfxControls } from './SfxControls';
 import { sfx } from './audio';
 import { assetUrl } from './assetUrl';
@@ -84,6 +86,8 @@ interface Props {
   onRematch?: () => void;
   rematchLabel?: string;
   onOpenManual?: () => void;
+  /** Salta a un instante (en segundos) durante la reproducción de un replay. */
+  onSeekReplay?: (time: number) => void;
 }
 
 function fmtTime(t: number): string {
@@ -116,7 +120,7 @@ function UnitPortrait({ unit, size }: { unit: UnitState; size: number }) {
   return <ItemIcon id={unit.build.weapon} size={size} />;
 }
 
-export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', aiDifficulty = 'normal', tutorial = false, online, replayCommands, matchLabel, opponentLabel, onExit, onRematch, rematchLabel = 'Revancha', onOpenManual }: Props) {
+export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', aiDifficulty = 'normal', tutorial = false, online, replayCommands, matchLabel, opponentLabel, onExit, onRematch, rematchLabel = 'Revancha', onOpenManual, onSeekReplay }: Props) {
   const isReplay = Array.isArray(replayCommands);
   const onlineTurns = online && online.rhythm === 'turns' ? online : null;
   const onlineRealtime = online && online.rhythm !== 'turns' ? online : null;
@@ -136,6 +140,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const [hoveredAbility, setHoveredAbility] = useState<AbilityKey | null>(null);
   const [hoverUnitId, setHoverUnitId] = useState<string | null>(null);
   const [view, setView] = useState<BattleView>(DEFAULT_BATTLE_VIEW);
+  const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>('off');
   const [sideOpen, setSideOpen] = useState(true);
   const [sideTab, setSideTabState] = useState<'summary' | 'units' | 'log'>(() => {
     try {
@@ -617,6 +622,32 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
 
       <div className={'battle-main' + (sideOpen ? '' : ' side-collapsed')}>
         <div className="battlefield-col">
+          {world.objective !== 'elimination' && (() => {
+            const os = world.objectiveScore() ?? [0, 0];
+            const isPoints = world.objective === 'points';
+            return (
+              <div className="objective-hud" role="status" aria-label="Estado del objetivo">
+                <div className="objective-hud-score">
+                  <Flag size={12} />
+                  <strong>{isPoints ? 'Puntos' : 'Reliquias'}</strong>
+                  <span className="obj-num blue">{os[0]}</span>–<span className="obj-num red">{os[1]}</span>
+                  <small>/ {world.objectiveTarget}</small>
+                </div>
+                <div className="objective-hud-zones">
+                  {isPoints && world.objectiveZones.map((z) => (
+                    <span key={z.id} className={'obj-zone ' + (z.owner === 0 ? 'blue' : z.owner === 1 ? 'red' : 'neutral') + (z.contested ? ' contested' : '')} title={z.name + (z.contested ? ' · disputado' : z.owner !== null ? ' · control ' + (z.owner === 0 ? 'Azul' : 'Rojo') : z.progress > 0 ? ' · capturando ' + Math.round(z.progress * 100) + ' %' : '')}>
+                      {z.contested ? '⚔ ' : z.owner === 0 ? '● ' : z.owner === 1 ? '● ' : z.progress > 0 ? '◐ ' : '○ '}{z.name}{z.owner !== null ? ' ' + (z.owner === 0 ? 'Azul' : 'Rojo') : z.progress > 0 ? ' ' + Math.round(z.progress * 100) + ' %' : ''}
+                    </span>
+                  ))}
+                  {!isPoints && world.relic && (
+                    <span className={'obj-zone ' + (world.relic.state === 'respawning' ? 'neutral' : 'relic')}>
+                      {world.relic.state === 'carried' ? 'Reliquia en camino' : world.relic.state === 'respawning' ? 'Reaparece en ' + Math.max(0, world.relic.respawnAt - world.time).toFixed(1) + ' s' : world.relic.state === 'dropped' ? 'Reliquia en el suelo' : 'Reliquia en el centro'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           <BattleCanvas
             world={world}
             localTeam={localTeam}
@@ -632,8 +663,9 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             onHoverUnit={setHoverUnitId}
             view={view}
             setView={setView}
+            heatmapMode={heatmapMode}
           />
-          <BattleMinimap world={world} view={view} setView={setView} selectedIds={selectedIds} />
+          <BattleMinimap world={world} view={view} setView={setView} selectedIds={selectedIds} heatmapMode={heatmapMode} />
           {orderFeedback && !result && (
             <div key={orderFeedback.id} className="order-toast" role="status">{orderFeedback.text}</div>
           )}
@@ -703,6 +735,14 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           </div>
           {sideTab === 'summary' && (
             <div className="side-section summary-section">
+              <BattleTimelinePanel
+                world={world}
+                isReplay={isReplay}
+                onSeekReplay={isReplay ? onSeekReplay : undefined}
+                heatmapMode={heatmapMode}
+                onHeatmapMode={setHeatmapMode}
+                onExportImage={() => exportBattleSnapshot(world, heatmapMode)}
+              />
               <BattleSummaryPanel world={world} localTeam={localTeam} />
             </div>
           )}
@@ -815,6 +855,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                 </label>
               </div>
               <div className="statuses">
+                {primary.bossPhase && primary.bossPhase > 1 && <span className="status-pill boss">Fase {primary.bossPhase}{primary.bossPhaseName ? ' · ' + primary.bossPhaseName : ''}</span>}
                 {primary.orderQueue && primary.orderQueue.length > 0 && <span className="status-pill queue">Cola: {primary.orderQueue.length}</span>}
                 {primary.statuses.filter((s) => s.kind === 'cc').map((s) => <span key={s.uid} className="status-pill cc">{ccLabel(s.ccType)} {s.remaining.toFixed(1)}s</span>)}
                 {primary.statuses.some((s) => s.kind === 'shield') && <span className="status-pill buff">Escudo</span>}
@@ -1030,6 +1071,9 @@ function UnitHoverCard({ unit, world }: { unit: UnitState; world: World }) {
         Postura: <strong>{STANCE_LABEL[unit.stance]}</strong> · Prioridad: <strong>{PRIORITY_LABEL[unit.targetPriority]}</strong>
         {unit.orderQueue && unit.orderQueue.length > 0 ? <> · Cola: <strong>{unit.orderQueue.length}</strong></> : null}
       </div>
+      {boss && unit.bossPhase && unit.bossPhase > 1 && (
+        <div className="hover-phase">Fase <strong>{unit.bossPhase}</strong>{unit.bossPhaseName ? ' · ' + unit.bossPhaseName : ''}</div>
+      )}
       {boss && (
         <div className="hover-boss-abilities">
           {boss.abilities.slice(0, 5).map((ab) => <span key={ab.key} className="status-pill boss"><Crown size={9} /> {(ab.label ?? ab.name).es}</span>)}

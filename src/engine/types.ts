@@ -2,6 +2,8 @@ import type { Localized, SupportLevel } from '../data/types';
 
 export type TeamId = 0 | 1;
 export type GameMode = '5v5' | '10v10' | '20v20';
+/** Regla de victoria de la partida: eliminación clásica, captura de puntos o reliquia. */
+export type ObjectiveKind = 'elimination' | 'points' | 'relic';
 export type GameRhythm = 'realtime' | 'turns';
 export type BossTeamSize = 1 | 5 | 10 | 20;
 export type AbilityKey = 'q' | 'w' | 'e' | 'head' | 'armor' | 'shoes' | 'potion';
@@ -375,6 +377,10 @@ export interface UnitState {
   orderQueue?: QueuedOrder[];
   /** true mientras se espera terminar un lanzamiento encolado para seguir con la cola. */
   queuedCastPending?: boolean;
+  /** Fase actual de un jefe (1 = inicial; sube por umbrales de vida). */
+  bossPhase?: number;
+  /** Nombre legible de la fase activa del jefe. */
+  bossPhaseName?: string;
   /** Ruta de navegación calculada (waypoints) hacia el destino actual. */
   navPath?: Vec2[] | null;
   /** Destino para el que se calculó navPath. */
@@ -502,9 +508,91 @@ export interface CombatLogEntry {
 
 export interface MatchResult {
   winner: TeamId | null;
-  reason: 'elimination' | 'timeout' | 'surrender';
+  reason: 'elimination' | 'timeout' | 'surrender' | 'points' | 'relic';
   score: [number, number];
+  /** Puntuación de objetivo (puntos capturados o reliquias entregadas) cuando aplica. */
+  objectiveScore?: [number, number];
   duration: number;
+}
+
+/** Punto del mapa con reglas de objetivo (`points` / `relic`). */
+export interface ObjectivePointDef {
+  x: number;
+  y: number;
+  r: number;
+  name: string;
+}
+
+/** Estado en vivo de una zona de captura por puntos. */
+export interface ObjectiveZoneState {
+  id: string;
+  name: string;
+  pos: Vec2;
+  radius: number;
+  owner: TeamId | null;
+  /** Progreso de captura 0..1 del equipo que está capturando. */
+  progress: number;
+  progressTeam: TeamId | null;
+  contested: boolean;
+  present: [number, number];
+}
+
+/** Estado en vivo de la reliquia. */
+export interface RelicState {
+  pos: Vec2;
+  home: Vec2;
+  carrierId: string | null;
+  state: 'ready' | 'carried' | 'dropped' | 'respawning';
+  respawnAt: number;
+  canPickupAt: number;
+  captures: [number, number];
+  target: number;
+}
+
+export interface TimelineTeamSample {
+  hp: number;
+  maxHp: number;
+  alive: number;
+  damage: number;
+  healing: number;
+  damageTaken: number;
+  overheal: number;
+  shieldAbsorbed: number;
+  /** Puntuación de objetivo en este instante (si el modo la usa). */
+  objective: number;
+}
+
+export interface TimelineSample {
+  t: number;
+  tick: number;
+  teams: [TimelineTeamSample, TimelineTeamSample];
+  units: Record<string, { x: number; y: number; hp: number; alive: boolean }>;
+  /** Estado de objetivo en este instante (puntos o posición de la reliquia). */
+  objective?: { points?: [number, number]; zones?: Array<{ owner: TeamId | null; progress: number }>; relic?: { x: number; y: number; state: string; carrierId: string | null } };
+}
+
+export interface TimelineEvent {
+  id: number;
+  t: number;
+  tick: number;
+  kind: 'kill' | 'cast' | 'bossPhase' | 'objective';
+  team?: TeamId;
+  unitId?: string;
+  spellId?: string;
+  text: string;
+  pos?: Vec2;
+}
+
+export interface HeatmapData {
+  cellSize: number;
+  cols: number;
+  rows: number;
+  maxDamage: number;
+  /** Celdas con daño recibido agregado (valor en puntos de daño). */
+  cells: Array<{ x: number; y: number; value: number; damage: number }>;
+  deaths: Array<{ x: number; y: number; team: TeamId; t: number }>;
+  /** Recorridos por unidad muestreados con la línea de tiempo. */
+  trails: Record<string, Vec2[]>;
 }
 
 export interface PlayerSummary {

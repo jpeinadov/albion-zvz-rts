@@ -1,6 +1,6 @@
 # Manual de instrucciones — Albion ZvZ RTS
 
-Guía completa para instalar, configurar y jugar. Incluye el modo tiempo real, el modo por turnos, el PvP online, los encuentros contra jefes PvE, combos y cambiaformas, biblioteca de equipos/builds, comparador A/B, replays y la batalla de ejemplo guiada.
+Guía completa para instalar, configurar y jugar. Incluye el modo tiempo real, el modo por turnos, el PvP online, los encuentros contra jefes PvE con fases, combos y cambiaformas, mapas y modos de objetivo (Captura de puntos y Reliquia), biblioteca de equipos/builds, comparador A/B estadístico, línea de tiempo y mapa de calor, replays y la batalla de ejemplo guiada.
 
 ---
 
@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 113 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, QoL y batería de balance |
+| `npm test` | 125 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -54,13 +54,14 @@ En la barra superior están **Replays** (partidas locales grabadas, importar/exp
 
 - **Formato PvP**: 5v5, 10v10 o 20v20.
 - **Encuentro PvE · jefes de Albion**: 1 vs Jefe, 5 vs Jefe, 10 vs Jefe o 20 vs Jefe; al activarlo aparece el selector de los 8 jefes con su ficha (retrato, HP, armadura/res. mágica, daño, poder de habilidad, velocidad y habilidades con enfriamiento). El formato PvP se desactiva y el lado Rojo es el jefe.
-- **Escenario**: Paso de las Tierras Altas, Puerta de Bronce o Ruinas Sumergidas.
+- **Escenario**: Paso de las Tierras Altas, Ruinas Sumergidas, Puerta de Bronce, **Garganta de Cristal** (dos cuellos de botella entre agujas de cristal y rocas de cobertura) o **Calzada de Ceniza** (ruinas volcánicas con pasillos laterales y calzada central).
+- **Objetivo** (solo modos PvP): **Eliminación** (clásica), **Captura de puntos** (dos zonas de control por mapa; permanecer en una zona sin enemigos la captura en 2,5 s; si ambos equipos están presentes queda disputada y no puntúa; cada zona controlada suma 2 puntos/s hasta 150) o **Reliquia** (la reliquia aparece en el centro; una unidad que la toca la lleva; entregarla en el círculo de su base suma 1 y reaparece a los 6 s; si el portador muere cae al suelo 1 s y queda libre; gana quien entregue 3 reliquias). En ambos modos la eliminación total también gana y, al agotarse el tiempo, desempata la puntuación de objetivo.
 - **Ritmo**: Tiempo real o Por turnos (también en los encuentros PvE).
 - **Equipos**: pestañas Equipo Azul (tú) y Equipo Rojo (IA) en PvP; en PvE solo se muestra tu equipo Azul. En local puedes editar ambos lados PvP.
 - **Cargar plantilla ZvZ**: rellena el equipo con una composición equilibrada (tanques, sanadores, DPS a distancia, soporte y cuerpo a cuerpo; incluye builds de cambiaformas). En 1vBoss carga un DPS de fuego.
 - **Equipos guardados / Guardar equipo**: biblioteca local de composiciones (ver §15).
 - **Editar build**: abre el editor de una ranura.
-- **Comparar A/B**: disponible en modos PvP; enfrenta tus equipos Azul y Rojo con IA en 3, 5 o 10 semillas (ver §15).
+- **Comparar A/B**: disponible en modos PvP; enfrenta tus equipos Azul y Rojo con IA en 3, 5, 10 o 20 semillas deterministas, respetando el objetivo elegido (ver §15).
 
 Al pulsar **Iniciar batalla contra la IA** (o **Iniciar encuentro contra el jefe**) se genera una semilla aleatoria y empieza el combate. En modo local siempre controlas el equipo Azul.
 
@@ -125,6 +126,7 @@ Los puntos de color junto a las habilidades indican fidelidad: verde = Fiel, ám
 - **Posturas, prioridad y foco**: en la ficha de la unidad (y en la tarjeta al pasar el ratón) puedes elegir **Postura** (Agresiva persigue y ataca enemigos cercanos; Defensiva solo responde si se acercan; Mantener no persigue) y **Prioridad** (Más cercano, Menos salud, Sanador, Jefe / héroe: jefe si está en alcance, si no el enemigo con más daño acumulado). El objetivo fijado por las unidades seleccionadas se marca con una retícula roja animada y un contador de foco si varias unidades lo comparten.
 - **Sonido procedural**: botón de altavoz y control de volumen en la barra superior (preferencias guardadas); los golpes, hechizos por escuela, curas, escudos, avisos de telegráfico enemigo, muertes y resultado se sintetizan con WebAudio sin ficheros externos. El clic de interfaz/órdenes también suena suavemente.
 - **Resumen de batalla lateral (ocultable y con pestañas)**: el panel derecho tiene tres pestañas persistidas: **Resumen**, **Unidades** y **Registro**. En Resumen se muestran totales por equipo y por jugador con **daño**, **DPS** (daño / tiempo de combate), **curación eficaz**, **HPS**, **overheal** (curación desperdiciada), **daño recibido**, **DTPS**, **escudos absorbidos**, bajas y CC aplicado, además de barras comparativas por métrica. Puedes filtrar por **Ambos / Mi equipo / Rival** y ordenar por daño, DPS, curación, recibido o nombre (preferencias guardadas en `localStorage`). Al hacer clic en un jugador se despliega su desglose por habilidad (icono, daño, curación eficaz, escudos absorbidos, overheal, lanzamientos e impactos). El botón **Resumen** de la barra superior oculta o muestra todo el panel lateral para ganar espacio de campo.
+- **Línea de tiempo, marcadores y mapa de calor**: encima del resumen aparece el panel **Línea de tiempo** con curvas de salud del equipo, daño acumulado, curación acumulada y (en modos de objetivo) puntos/reliquias, actualizadas cada 0,5 s de simulación. Debajo, una pista de marcadores muestra bajas (☠), lanzamientos de habilidad (✦, muestreados si hay muchos), fases de jefe (♛) y eventos de objetivo (⚑); al pasar el ratón se lee el evento y al hacer clic en un replay se salta a ese instante. Los botones **Mapa de calor** (Ninguno / Daño / Bajas / Recorridos) superponen la capa analítica en el campo y en el minimapa: celdas de daño recibido (1 m, escala raíz), marcas de bajas por equipo o trayectorias por unidad (las seleccionadas resaltadas). **Exportar PNG** descarga una captura cenital del mapa con la capa activa. En replays hay además un deslizador para reconstruir la partida en cualquier segundo.
 
 ### Paneles
 
@@ -171,6 +173,10 @@ Al pulsar una habilidad que requiere objetivo, la barra de estado indica el tipo
 | `Mayús` + clic derecho / Mayús + habilidad (tiempo real) | Encolar mover/atacar/atacar-mover/lanzar tras la orden actual. `S` o una orden normal cancelan la cola. |
 | Ficha de unidad: Postura / Prioridad | Cambiar la postura (Agresiva, Defensiva, Mantener) y la prioridad (Más cercano, Menos salud, Sanador, Jefe/héroe) de las unidades seleccionadas. |
 | Botón de sonido / volumen (barra superior) | Silenciar o activar el audio procedural y ajustar el volumen (se guarda en `localStorage`). |
+| Panel Resumen: Línea de tiempo | Curvas en vivo (salud, daño, curación, objetivo) y marcadores de eventos; en un replay, clic en un marcador para saltar a ese instante. |
+| Panel Resumen: Mapa de calor | Capas Ninguno / Daño / Bajas / Recorridos en campo y minimapa; botón **Exportar PNG** para descargar la captura cenital. |
+| Replay: deslizador **Repetición** | Arrastrar para reconstruir la partida en ese segundo exacto y continuar la reproducción desde ahí. |
+| HUD de objetivo | Puntos/reliquias, meta y estado de zonas o reliquia en la esquina superior izquierda del campo. |
 
 Las órdenes se aplican a todas las unidades seleccionadas. Las que no tengan la habilidad, estén en enfriamiento, sin energía o no puedan actuar simplemente la ignoran.
 
@@ -298,7 +304,7 @@ Cada paso se marca solo al completarlo. Puedes ocultar la guía con «Ocultar» 
 - El botón «Datos y fidelidad» de la portada muestra la cobertura de hechizos y las reglas extraídas de `gamedata.json`.
 - Detalle técnico: `docs/FIDELITY.md`; proceso de datos: `docs/DATA_PIPELINE.md`; protocolo de red: `docs/PVP_PROTOCOL.md`.
 
-Recuerda que es un simulador para teoría de composiciones: no reproduce todos los sistemas del cliente (monturas, recolección, invocaciones, fases internas de jefes). Los combos, eventos activos, habilidades especiales y cambiaformas sí están implementados; consulta `docs/FIDELITY.md` para el detalle y las aproximaciones.
+Recuerda que es un simulador para teoría de composiciones: no reproduce todos los sistemas del cliente (monturas, recolección, invocaciones de esbirros). Los combos, eventos activos, habilidades especiales, cambiaformas, fases de jefe, mapas y modos de objetivo sí están implementados; consulta `docs/FIDELITY.md` para el detalle y las aproximaciones.
 
 ## 12. Preguntas frecuentes y problemas
 
@@ -371,16 +377,16 @@ En el `localStorage` del navegador. Se borran si limpias los datos del sitio. Lo
 - En el editor de build pulsa **Guardar build** (desactivado si hay errores de validación) y ponle un nombre.
 - **Cargar build** abre la biblioteca de builds con arma, armadura, casco, botas y fecha. Al cargar una build se rellena el borrador del editor; pulsa **Aplicar build** para confirmarla en la ranura.
 
-### Comparador A/B
-- En la sala de preparación con formato PvP pulsa **Comparar A/B**. Se muestran las plantillas actuales de Azul (A) y Rojo (B).
-- Elige 3, 5 o 10 semillas y pulsa **Simular A vs B**. La IA normal controla ambos equipos en partidas deterministas de hasta 120 s con semillas `base + i·7919`.
-- Resultado: porcentaje de victorias de cada equipo, empates, daño infligido, curación, daño recibido y unidades vivas medias, y detalle por batalla (ganador, duración, marcador, daño). Los equipos no se modifican.
+### Comparador A/B estadístico
+- En la sala de preparación con formato PvP pulsa **Comparar A/B**. Se muestran las plantillas actuales de Azul (A) y Rojo (B) y se respeta el objetivo elegido en la sala (Eliminación, Puntos o Reliquia).
+- Elige 3, 5, 10 o 20 semillas y pulsa **Simular A vs B**. La IA normal controla ambos equipos en partidas deterministas de hasta 120 s con semillas `base + i·7919`.
+- Resultado: porcentaje de victorias, empates y tasa por bando, y una tabla de medias ± desviación estándar (muestral, n−1) de daño, DPS, curación, HPS, daño recibido, DTPS, supervivientes, supervivencia media (tiempo vivo), tiempo medio de muerte, lanzamientos de habilidad, overheal y escudos absorbidos. Incluye una prueba de significancia aproximada (z bilateral sobre la diferencia de victorias A−B por semilla, con IC 95 % y valor p; se marca como significativa si p < 0,05) y exportación del informe en CSV (una fila por semilla + resúmenes + significancia) o JSON (configuración, agregados, desviaciones, significancia y partidas). Los equipos no se modifican.
 
-### Replays y exportación
-- Las batallas locales contra IA (incluidos los encuentros contra jefes, pero no el tutorial ni las reproducciones) se graban automáticamente al terminar: configuración inicial (modo, mapa, semilla, equipos y jefes) + todas las órdenes aplicadas con su tick (jugador e IA) + resultado.
-- En la portada, **Replays** lista las últimas partidas grabadas. Puedes **Ver replay**, **Descargar JSON**, **Eliminar** o **Importar replay JSON** (se valida el modo, mapa, semilla, equipos y comandos).
-- Durante la reproducción se crea un mundo nuevo con la misma semilla y se reaplican las órdenes en su tick exacto: el resultado es idéntico al original. Se muestra la etiqueta «Repetición · N órdenes», se puede pausar con `Espacio` y cambiar la velocidad con el botón 1×/2×; las órdenes manuales están desactivadas.
-- En la pantalla de resultados: **Descargar replay** (JSON con setup, órdenes y resultado) y **Exportar CSV** (equipo, unidad, daño, curación, daño recibido, bajas, estado). Un replay no ofrece «Revancha»; puedes volver al menú o abrirlo de nuevo desde «Replays».
+### Replays, exportación y análisis
+- Las batallas locales contra IA (incluidos los encuentros contra jefes, pero no el tutorial ni las reproducciones) se graban automáticamente al terminar: configuración inicial (modo, mapa, objetivo, semilla, equipos y jefes) + todas las órdenes aplicadas con su tick (jugador e IA) + resultado.
+- En la portada, **Replays** lista las últimas partidas grabadas. Puedes **Ver replay**, **Descargar JSON**, **Eliminar** o **Importar replay JSON** (se valida el modo, mapa, semilla, equipos y comandos; los replays antiguos sin objetivo se cargan como Eliminación). La lista muestra el objetivo y la puntuación de objetivo del resultado.
+- Durante la reproducción se crea un mundo nuevo con la misma semilla y se reaplican las órdenes en su tick exacto: el resultado es idéntico al original. Se muestra la etiqueta «Repetición · N órdenes», se puede pausar con `Espacio` y cambiar la velocidad con el botón 1×/2×; las órdenes manuales están desactivadas. La línea de tiempo sincronizada permite arrastrar el deslizador de repetición o pulsar un marcador para reconstruir el mundo aplicando las órdenes grabadas hasta ese tick y continuar la reproducción desde ahí; la pausa se mantiene al saltar.
+- En la pantalla de resultados: **Descargar replay** (JSON con setup, órdenes y resultado), **Exportar CSV** (equipo, unidad, daño, curación, daño recibido, bajas, estado y objetivo, más fila de resultado), **Informe JSON** (configuración, resultado, resumen, línea de tiempo, eventos y heatmap) y **Exportar imagen** (captura PNG cenital). El resultado incluye la línea de tiempo postpartida y, en modos de objetivo, la puntuación de puntos o reliquias en el marcador y en el motivo. Un replay no ofrece «Revancha»; puedes volver al menú o abrirlo de nuevo desde «Replays».
 
 ## 16. Jefes PvE y combos
 
@@ -388,6 +394,7 @@ En el `localStorage` del navegador. Se borran si limpias los datos del sitio. Lo
 - Los 8 jefes T8 disponibles: Azaryon el Dragón de Fuego, Constructor avaloniano, Capitán caballero avaloniano, Jefe de guerra, Caballero de Morgana, Basilisco de cristal avaloniano, Sir Bedivere y Archimaga avaloniana.
 - **1vBoss / 5vBoss / 10vBoss / 20vBoss**: tu equipo tiene 1, 5, 10 o 20 unidades; el jefe recibe escala progresiva de HP y daño (3,5 %/36 %, 15 %/60 %, 32 %/80 %, 100 %/100 %). La ficha del selector muestra la HP efectiva y el multiplicador de daño.
 - El jefe usa sus habilidades reales con enfriamientos adaptados y una IA que elige objetivos por rango, agrupa objetivos para áreas y mantiene su autoataque si lo tiene. En modo por turnos planifica hasta 3 habilidades por turno.
+- **Fases**: al 70 % de salud (fase 2) y al 35 % (fase 3) el jefe se refuerza (daño y poder de habilidad ×1,2/×1,25 acumulativos, +15 % de reducción de enfriamiento y velocidad, escudo del 6 %/10 % de vida máxima, enfriamientos pendientes a la mitad) y su IA acelera sus decisiones (0,4 → 0,32 → 0,24 s) para encadenar telegraphs. El log, el texto flotante, la línea de tiempo y el hover muestran la fase.
 - En el campo, el jefe se dibuja con un marco circular mayor, aro dorado, retrato propio y su nombre. Al pasar el ratón se ve su tarjeta con salud, resistencias, velocidad y sus habilidades. Su fila en «Equipo rival» muestra la insignia JEFE.
 - Algunas habilidades de área del jefe marcan antes su zona de efecto/daño (ver §17): aparece un círculo, cono o línea roja con el nombre de la habilidad y una cuenta atrás; tienes al menos 1,0 s (o el `hitdelay` del hechizo si es mayor) para sacar a tus unidades de la zona. El efecto solo se aplica al impactar y solo a quien siga dentro.
 - Los jefes conservan su resistencia a CC real (muy alta en T8), por lo que aturdir/inmovilizar apenas funciona. Los jefes con `movespeed: 0` no se mueven y los de `attacktype: none` solo atacan con hechizos.
@@ -436,7 +443,7 @@ Pulsa **Ejecutar batería**. Se ejecutan batallas IA vs IA con semillas determin
 npm run sim          # batería por defecto (PvP 5/10/20 en Paso de las Tierras Altas + jefes 20vBoss/10vBoss)
 npm run sim:quick    # ~24 batallas en ~1 s (incluye turnos y jefes 20vBoss/5vBoss)
 npm run sim:check    # versión estricta para CI: falla si hay errores o avisos
-npm run sim:full     # 5 semillas, 3 mapas, jefes 1/5/10/20, turnos, --strict
+npm run sim:full     # 5 semillas, 5 mapas, jefes 1/5/10/20, turnos, --strict
 node scripts/balance.mjs --help   # todas las opciones
 ```
 

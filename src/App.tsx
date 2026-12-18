@@ -5,8 +5,8 @@ import { IS_STATIC_DEMO } from './config';
 import { MAPS } from './engine/maps';
 import { MODE_SIZES, bossPresetTeam, presetTeam, type GameMode } from './engine/presets';
 import { BOSS_SCALES, BOSS_SIZES, bossModeFor, bossLabelFor } from './engine/bosses';
-import type { BossTeamSize, Build, Command, GameRhythm } from './engine/types';
-import { World } from './engine/world';
+import type { BossTeamSize, Build, Command, GameRhythm, ObjectiveKind } from './engine/types';
+import { DEFAULT_POINT_TARGET, RELIC_DEFAULT_TARGET, World } from './engine/world';
 import { LockstepSession, NetClient, TurnLockstepSession, type RoomState, type StartPayload } from './net/client';
 import { BuildEditor } from './ui/BuildEditor';
 import { BattleScreen, type BattleOnlineBridge } from './ui/BattleScreen';
@@ -17,9 +17,32 @@ import { MainMenu } from './ui/MainMenu';
 import { ManualModal } from './ui/ManualModal';
 import { NetLobby } from './ui/NetLobby';
 import { TeamBuilder } from './ui/TeamBuilder';
-import type { SavedReplay } from './engine/storage';
+import type { ReplaySetup, SavedReplay } from './engine/storage';
 
 type Screen = 'menu' | 'lobby' | 'online' | 'battle';
+
+const OBJECTIVE_LABELS: Record<ObjectiveKind, string> = { elimination: 'Eliminación', points: 'Captura de puntos', relic: 'Reliquia' };
+const OBJECTIVE_DESCRIPTIONS: Record<ObjectiveKind, string> = {
+  elimination: 'elimina a todo el equipo rival',
+  points: 'captura y mantén las zonas de control hasta ' + DEFAULT_POINT_TARGET + ' puntos',
+  relic: 'lleva la reliquia al centro de tu base ' + RELIC_DEFAULT_TARGET + ' veces',
+};
+
+function objectiveTargetFor(objective: ObjectiveKind): number | undefined {
+  if (objective === 'points') return DEFAULT_POINT_TARGET;
+  if (objective === 'relic') return RELIC_DEFAULT_TARGET;
+  return undefined;
+}
+
+function createReplayWorld(setup: ReplaySetup): World {
+  return new World({
+    mode: setup.mode, mapId: setup.mapId, seed: setup.seed, maxDuration: setup.maxDuration,
+    teams: { a: JSON.parse(JSON.stringify(setup.teams.a)) as Build[], b: JSON.parse(JSON.stringify(setup.teams.b)) as Build[] },
+    mobs: setup.mobs ? JSON.parse(JSON.stringify(setup.mobs)) : undefined,
+    telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
+    ...(setup.objective && setup.objective !== 'elimination' ? { objective: setup.objective, objectiveTarget: setup.objectiveTarget } : {}),
+  });
+}
 
 interface BattleRuntime {
   key: number;
@@ -31,6 +54,9 @@ interface BattleRuntime {
   tutorial: boolean;
   online: BattleOnlineBridge | null;
   replayCommands?: Command[];
+  /** Órdenes completas del replay (para saltos de tiempo reconstructivos). */
+  replayAllCommands?: Command[];
+  replaySetup?: ReplaySetup;
   matchLabel: string;
   opponentLabel: string;
   seed: number;
@@ -59,6 +85,7 @@ export default function App() {
   const [bossId, setBossId] = useState<string>('construct');
   const [mapId, setMapId] = useState<string>(MAPS[0].id);
   const [localRhythm, setLocalRhythm] = useState<GameRhythm>('realtime');
+  const [objective, setObjective] = useState<ObjectiveKind>('elimination');
   const [teams, setTeams] = useState<[Build[], Build[]]>(() => [presetTeam('5v5', 'a'), presetTeam('5v5', 'b')]);
   const bossSizeRef = useRef<BossTeamSize | null>(bossSize);
   const bossIdRef = useRef(bossId);
@@ -77,12 +104,14 @@ export default function App() {
   const modeRef = useRef(mode);
   const mapRef = useRef(mapId);
   const rhythmRef = useRef(localRhythm);
+  const objectiveRef = useRef(objective);
   screenRef.current = screen;
   onlineRef.current = online;
   teamsRef.current = teams;
   modeRef.current = mode;
   mapRef.current = mapId;
   rhythmRef.current = localRhythm;
+  objectiveRef.current = objective;
   bossSizeRef.current = bossSize;
   bossIdRef.current = bossId;
 
@@ -96,6 +125,7 @@ export default function App() {
 
   const changeBossSize = (next: BossTeamSize) => {
     setBossSize(next);
+    setObjective('elimination');
     setMode(bossModeFor(next));
     setTeams([bossPresetTeam(next), []]);
     setActiveSide(0);
@@ -114,18 +144,21 @@ export default function App() {
     const nextRhythm = rhythmRef.current;
     const bs = bossSizeRef.current;
     const bid = bossIdRef.current;
+    const obj = objectiveRef.current;
     const boss = bs ? dataset.bosses[bid] ?? null : null;
     const world = new World({
       mode: nextMode, mapId: mapRef.current, seed, maxDuration: 300,
       teams: { a: JSON.parse(JSON.stringify(a)) as Build[], b: bs ? [] : (JSON.parse(JSON.stringify(b)) as Build[]) },
       mobs: bs && boss ? { b: [{ bossId: boss.id, hpScale: BOSS_SCALES[bs].hp, dmgScale: BOSS_SCALES[bs].dmg }] } : undefined,
       telegraph: { teams: [1], minDelay: 1.0 },
+      ...(obj !== 'elimination' && !bs ? { objective: obj, objectiveTarget: objectiveTargetFor(obj) } : {}),
     });
     battleKey.current += 1;
     setBattle({
       key: battleKey.current, world, localTeam: 0, aiTeam: 1, rhythm: nextRhythm, aiDifficulty: 'normal', tutorial: false,
       online: null, session: null, seed,
-      matchLabel: bs && boss ? bossLabelFor(bs) + ' · ' + boss.name.es + ' · vs IA' : nextMode + ' · vs IA',
+      matchLabel: bs && boss ? bossLabelFor(bs) + ' · ' + boss.name.es + ' · vs IA'
+        : nextMode + (obj !== 'elimination' ? ' · ' + OBJECTIVE_LABELS[obj] : '') + ' · vs IA',
       opponentLabel: boss ? boss.role.es + ' · T' + boss.tier + ' ' + boss.dangerState + ' · semilla ' + String(seed).slice(-5) : 'IA (' + nextMode + ') · semilla ' + String(seed).slice(-5),
     });
     setOnline(null);
@@ -153,16 +186,12 @@ export default function App() {
   const startReplay = useCallback((replay: SavedReplay) => {
     stopSession();
     const { setup, commands } = replay;
-    const world = new World({
-      mode: setup.mode, mapId: setup.mapId, seed: setup.seed, maxDuration: setup.maxDuration,
-      teams: { a: JSON.parse(JSON.stringify(setup.teams.a)) as Build[], b: JSON.parse(JSON.stringify(setup.teams.b)) as Build[] },
-      mobs: setup.mobs ? JSON.parse(JSON.stringify(setup.mobs)) : undefined,
-      telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
-    });
+    const world = createReplayWorld(setup);
     battleKey.current += 1;
     setBattle({
       key: battleKey.current, world, localTeam: 0, aiTeam: 1, rhythm: setup.rhythm,
       aiDifficulty: 'normal', tutorial: false, online: null, replayCommands: commands.slice(),
+      replayAllCommands: commands.slice(), replaySetup: setup,
       session: null, seed: setup.seed,
       matchLabel: 'Replay · ' + replay.name,
       opponentLabel: setup.opponentLabel ?? (setup.rhythm === 'turns' ? 'Partida por turnos grabada' : 'Partida en tiempo real grabada'),
@@ -170,6 +199,27 @@ export default function App() {
     setOnline(null);
     setScreen('battle');
   }, [stopSession]);
+
+  /**
+   * Reconstruye el mundo de un replay hasta el instante indicado aplicando las
+   * órdenes grabadas en su tick exacto. Devuelve el mundo avanzado y las
+   * órdenes todavía pendientes para que BattleScreen continúe la reproducción.
+   */
+  const seekReplay = useCallback((time: number) => {
+    setBattle((prev) => {
+      if (!prev || !prev.replaySetup || !prev.replayAllCommands) return prev;
+      const setup = prev.replaySetup;
+      const sorted = prev.replayAllCommands.slice().sort((a, b) => a.tick - b.tick);
+      const targetTick = Math.max(0, Math.min(Math.round(setup.maxDuration / 0.05), Math.round(time / 0.05)));
+      const world = createReplayWorld(setup);
+      let idx = 0;
+      while (!world.result && world.tick < targetTick) {
+        while (idx < sorted.length && sorted[idx].tick <= world.tick) world.applyCommand(sorted[idx].player, sorted[idx++]);
+        world.step(0.05);
+      }
+      return { ...prev, world, replayCommands: sorted.slice(idx) };
+    });
+  }, []);
 
   const leaveOnline = useCallback(() => {
     stopSession();
@@ -318,6 +368,16 @@ export default function App() {
                 </div>
               </div>
               {bossSize !== null && <BossPicker bossId={bossId} size={bossSize} onSelect={setBossId} />}
+              {bossSize === null && (
+                <div className="config-group">
+                  <span className="config-label">Objetivo</span>
+                  <div className="segmented objective-select" role="group" aria-label="Modo de objetivo">
+                    {(['elimination', 'points', 'relic'] as ObjectiveKind[]).map((k) => (
+                      <button key={k} type="button" className={objective === k ? 'active' : ''} onClick={() => setObjective(k)} title={OBJECTIVE_DESCRIPTIONS[k]}>{OBJECTIVE_LABELS[k]}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="config-group">
                 <span className="config-label">Escenario</span>
                 <div className="segmented maps">
@@ -334,7 +394,7 @@ export default function App() {
                 </div>
               </div>
               <div className="config-desc">
-                <strong>{bossSize !== null ? bossLabelFor(bossSize) + ' · ' + (dataset.bosses[bossId]?.name.es ?? '') : mode.replace('v', ' vs ')}</strong> · {count} unidades · T7.0 · {localRhythm === 'turns' ? 'WEGO: planificar y resolver 2,0 s por turno' : 'tiempo real con pausa y velocidad 2×'} · {MAPS.find((m) => m.id === mapId)?.subtitle}
+                <strong>{bossSize !== null ? bossLabelFor(bossSize) + ' · ' + (dataset.bosses[bossId]?.name.es ?? '') : mode.replace('v', ' vs ') + ' · ' + OBJECTIVE_LABELS[objective]}</strong> · {count} unidades · T7.0 · {localRhythm === 'turns' ? 'WEGO: planificar y resolver 2,0 s por turno' : 'tiempo real con pausa y velocidad 2×'} · {bossSize !== null ? 'eliminación del jefe' : OBJECTIVE_DESCRIPTIONS[objective]} · {MAPS.find((m) => m.id === mapId)?.name} — {MAPS.find((m) => m.id === mapId)?.subtitle}
               </div>
               <button type="button" className="btn primary big" onClick={startLocalBattle}>
                 <span className="btn-icon"><Play size={18} /></span>
@@ -384,7 +444,7 @@ export default function App() {
         </div>
         {manualModal}
         {compareOpen && bossSize === null && (
-          <CompareModal mode={mode} mapId={mapId} teams={teams} onClose={() => setCompareOpen(false)} />
+          <CompareModal mode={mode} mapId={mapId} teams={teams} onClose={() => setCompareOpen(false)} objective={objective} objectiveTarget={objectiveTargetFor(objective)} />
         )}
         {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
       </>
@@ -438,6 +498,7 @@ export default function App() {
           onRematch={isOnline ? undefined : rematch}
           rematchLabel={battle.tutorial ? 'Repetir ejemplo' : 'Revancha (nueva semilla)'}
           onOpenManual={() => setManualOpen(true)}
+          onSeekReplay={seekReplay}
         />
         {manualModal}
       </>

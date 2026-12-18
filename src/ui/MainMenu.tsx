@@ -222,7 +222,7 @@ function DataInfoModal({ onClose }: { onClose: () => void }) {
             <h3>Límites conocidos</h3>
             <ul className="info-list">
               <li>Sin monturas, monturas de batalla, objetos de recolección, capas de facción irrelevantes, pociones de reinicio de mobs ni comida de recolección.</li>
-              <li>Los jefes PvE son encuentros adaptados: no se simulan las fases de transición ligadas a variables internas de su IA ni las invocaciones de esbirros.</li>
+              <li>Jefes PvE con <strong>fases por umbral de vida</strong> (70 % y 35 %): refuerzan daño/poder de habilidad, aceleran enfriamientos y velocidad, añaden un escudo y encadenan antes sus telegraphs; el dataset no incluye mobs esbirros invocables, así que las fases no generan unidades adicionales.</li>
               <li>Los multiplicadores de curación y «healing sickness» siguen la regla de dos sanadores en 10 s, pero no el resto de penalizaciones de zonas.</li>
               <li>La resiliencia por foco cuenta atacantes distintos en los últimos 10 s; el tipo de atacante se aproxima por el tipo de arma (melee/ranged).</li>
               <li>Las habilidades con invocaciones, cadenas complejas o teletransportes condicionales pueden figurar como «Adaptado»; las no soportadas no se pueden equipar.</li>

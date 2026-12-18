@@ -25,7 +25,7 @@ Opciones:
   --pvpDuration S     Duración máxima de cada batalla PvP en segundos. Defecto: 150
   --bossDuration S    Duración máxima de cada encuentro contra jefe. Defecto: 120
   --modes LISTA       Modos PvP separados por comas (5v5,10v10,20v20). Defecto: los tres
-  --maps LISTA|all    Mapas PvP (highland-crossing,sunken-ruins,bronze-gate). Defecto: highland-crossing
+  --maps LISTA|all    Mapas PvP (highland-crossing,sunken-ruins,bronze-gate,crystal-gorge,ashen-causeway). Defecto: highland-crossing
   --bossSizes LISTA   Tamaños de equipo contra jefes (1,5,10,20). Defecto: 20,10
   --bosses LISTA|all  IDs de jefes (azaryon, construct, captain, war-chief, morgana-knight, basilisk, bedivere, archmage). Defecto: all
   --turns             Incluye batallas por turnos (WEGO, una acción por unidad y turno)
@@ -70,7 +70,7 @@ function intArg(v, name, min = 0, max = Infinity) {
   return Math.floor(n);
 }
 
-const MAP_IDS = ['highland-crossing', 'sunken-ruins', 'bronze-gate'];
+const MAP_IDS = ['highland-crossing', 'sunken-ruins', 'bronze-gate', 'crystal-gorge', 'ashen-causeway'];
 const MODES = ['5v5', '10v10', '20v20'];
 
 function buildOptions(a) {

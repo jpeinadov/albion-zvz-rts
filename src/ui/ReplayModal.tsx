@@ -55,15 +55,17 @@ export function ReplayModal({ onPlay, onClose }: { onPlay: (replay: SavedReplay)
           {replays.map((r) => {
             const mapName = MAPS.find((m) => m.id === r.setup.mapId)?.name ?? r.setup.mapId;
             const boss = r.setup.mobs?.b?.[0]?.bossId;
+            const objective = r.setup.objective === 'points' ? 'captura de puntos' : r.setup.objective === 'relic' ? 'reliquia' : null;
             const res = r.result ? (r.result.winner === 0 ? 'Victoria Azul' : r.result.winner === 1 ? 'Victoria Roja' : 'Empate') : null;
+            const objScore = r.result?.objectiveScore;
             return (
               <div key={r.id} className="library-row">
                 <div className="library-row-info">
                   <strong>{r.name}</strong>
                   <div className="replay-row-meta">
-                    <span>{r.setup.mode}{boss ? ' · jefe ' + boss : ''} · {mapName} · {r.setup.rhythm === 'turns' ? 'por turnos' : 'tiempo real'}</span>
+                    <span>{r.setup.mode}{objective ? ' · ' + objective : ''}{boss ? ' · jefe ' + boss : ''} · {mapName} · {r.setup.rhythm === 'turns' ? 'por turnos' : 'tiempo real'}</span>
                     <span>{r.commands.length} órdenes · semilla {String(r.setup.seed).slice(-6)} · {fmtDate(r.savedAt)}</span>
-                    {res && r.result && <span>· {res} ({Math.floor(r.result.duration / 60)}:{String(Math.floor(r.result.duration % 60)).padStart(2, '0')})</span>}
+                    {res && r.result && <span>· {res}{objScore ? ' (objetivo ' + objScore[0] + '–' + objScore[1] + ')' : ''} ({Math.floor(r.result.duration / 60)}:{String(Math.floor(r.result.duration % 60)).padStart(2, '0')})</span>}
                   </div>
                 </div>
                 <div className="library-row-actions">

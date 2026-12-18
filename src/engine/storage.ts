@@ -1,5 +1,6 @@
+import { MAPS } from './maps';
 import { validateBuild } from './builds';
-import type { BossSpawnSpec, Build, Command, GameMode, GameRhythm } from './types';
+import type { BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind } from './types';
 
 /**
  * Persistencia local (localStorage) y validación de equipos, builds y replays.
@@ -34,6 +35,9 @@ export interface ReplaySetup {
   teams: { a: Build[]; b: Build[] };
   mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] };
   telegraph?: { teams?: (0 | 1)[]; minDelay?: number };
+  /** Regla de victoria de la partida (si se omite, eliminación). */
+  objective?: ObjectiveKind;
+  objectiveTarget?: number;
   rhythm: GameRhythm;
   matchLabel?: string;
   opponentLabel?: string;
@@ -45,7 +49,7 @@ export interface SavedReplay {
   savedAt: number;
   setup: ReplaySetup;
   commands: Command[];
-  result?: { winner: 0 | 1 | null; reason: string; duration: number };
+  result?: { winner: 0 | 1 | null; reason: string; duration: number; score?: [number, number]; objectiveScore?: [number, number] };
 }
 
 function storage(): Storage | null {
@@ -204,8 +208,11 @@ export function parseReplayJson(text: string): SavedReplay {
   const s = candidate.setup;
   const mode = s?.mode === '5v5' || s?.mode === '10v10' || s?.mode === '20v20' ? s.mode : null;
   const rhythm = s?.rhythm === 'turns' ? 'turns' : 'realtime';
-  const MAP_IDS = new Set(['highland-crossing', 'sunken-ruins', 'bronze-gate']);
+  const MAP_IDS = new Set(MAPS.map((m) => m.id));
   const mapId = MAP_IDS.has(s?.mapId) ? s.mapId : 'highland-crossing';
+  const objective: ObjectiveKind = s?.objective === 'points' || s?.objective === 'relic' ? s.objective : 'elimination';
+  const objectiveTarget = objective === 'elimination' ? undefined
+    : Math.max(1, Math.min(1000, Math.round(Number(s?.objectiveTarget) || (objective === 'points' ? 150 : 3))));
   const a = sanitizeBuilds(s?.teams?.a);
   const b = s?.teams?.b === undefined || (Array.isArray(s.teams.b) && s.teams.b.length === 0) ? [] : sanitizeBuilds(s.teams.b);
   if (!mode || !a || !b) throw new Error('El replay tiene un modo o equipos inválidos para el dataset T7 actual.');
@@ -223,6 +230,7 @@ export function parseReplayJson(text: string): SavedReplay {
       teams: { a, b },
       mobs: s.mobs && typeof s.mobs === 'object' ? s.mobs : undefined,
       telegraph: s.telegraph && typeof s.telegraph === 'object' && Array.isArray(s.telegraph.teams) ? { teams: s.telegraph.teams.filter((t: any) => t === 0 || t === 1), minDelay: Math.max(0, Math.min(5, Number(s.telegraph.minDelay) || 1)) } : undefined,
+      ...(objective !== 'elimination' ? { objective, objectiveTarget } : {}),
       matchLabel: typeof s.matchLabel === 'string' ? s.matchLabel : undefined,
       opponentLabel: typeof s.opponentLabel === 'string' ? s.opponentLabel : undefined,
     },
