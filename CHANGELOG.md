@@ -3,6 +3,17 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.6.1] — 2026-12-19
+
+Actualización y mejora de la documentación.
+
+### Documentación
+- **README orientado a usuarios**: reescrito y simplificado (de ~300 a ~150 líneas) con enlaces rápidos, descargas, inicio rápido, qué se puede hacer, autopiloto en 30 segundos, índice de documentación y atribución; el detalle técnico se movió a [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+- **Nueva guía [`docs/AUTOPILOT.md`](docs/AUTOPILOT.md)**: funcionamiento del autopiloto, perfiles integrados con valores, orden de decisión, editor de perfiles, referencia de reglas/condiciones/acciones, seis recetas paso a paso, uso en simulaciones/comparador/turnos/online/replays, esquema JSON, solución de problemas y buenas prácticas.
+- **Nuevos ejemplos en [`docs/examples/`](docs/examples/)**: `autopilot-profiles.json` con seis perfiles personalizados completos (tanque iniciador, sanador de escuadrón, hostigador kiter, asesino de sanadores, escolta de sanadores y tanque con espera) y `README.md` explicando su uso y esquema.
+- **Nueva [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)**: requisitos, scripts, estructura, arquitectura/determinismo, datos, pruebas, validación, E2E, CI, límites técnicos y convenciones.
+- `docs/README.md` (índice), `docs/MANUAL.md` (§20 y enlaces a la guía/ejemplos), manual in-app y `docs/PUBLISHING.md` actualizados; `tests/autopilot.test.ts` valida los perfiles JSON de ejemplo; total **137 tests en 19 archivos**.
+
 ## [0.6.0] — 2026-12-19
 
 Sprint D: autopiloto táctico programable por unidad, perfiles y reglas avanzadas.

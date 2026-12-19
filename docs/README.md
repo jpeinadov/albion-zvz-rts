@@ -4,8 +4,12 @@
 
 | Documento | Contenido |
 | --- | --- |
-| [`README.md`](../README.md) | Presentación, inicio rápido, scripts, controles y descripción general |
-| [`MANUAL.md`](MANUAL.md) | Manual de usuario completo: interfaz, controles, modos, jefes, combos, tiempos y pruebas |
+| [`README.md`](../README.md) | Presentación para usuarios: qué es, descargas, inicio rápido, autopiloto en 30 s y enlaces |
+| [`MANUAL.md`](MANUAL.md) | Manual de usuario completo: interfaz, controles, modos, jefes, combos, tiempos, autopiloto y pruebas |
+| [`AUTOPILOT.md`](AUTOPILOT.md) | Guía de la IA automática de batalla: perfiles, reglas avanzadas, recetas listas para usar y solución de problemas |
+| [`examples/README.md`](examples/README.md) | Cómo usar los ejemplos de perfiles y explicación de su esquema |
+| [`examples/autopilot-profiles.json`](examples/autopilot-profiles.json) | Seis perfiles de autopiloto de ejemplo en JSON (validados por tests) |
+| [`DEVELOPMENT.md`](DEVELOPMENT.md) | Guía de desarrollo: scripts, arquitectura, datos, pruebas, validación, CI y límites técnicos |
 | [`FIDELITY.md`](FIDELITY.md) | Fidelidad al cliente de Albion Online: fórmulas, cobertura de hechizos y limitaciones |
 | [`BALANCE.md`](BALANCE.md) | Programa de pruebas automáticas de batallas y balance (`sim*`) |
 | [`DATA_PIPELINE.md`](DATA_PIPELINE.md) | Sincronización, compilación y verificación de datos desde `ao-bin-dumps`; notas sobre arte y modelos |

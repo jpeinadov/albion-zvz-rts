@@ -1,0 +1,231 @@
+{
+  "format": "albion-zvz-autopilot-examples",
+  "version": 1,
+  "description": "Perfiles de ejemplo de Albion ZvZ RTS (v0.6.x). Son documentación de referencia: replica estos valores en la sala con Perfiles → Duplicar como personalizado / Nuevo. Los perfiles con id custom:* son personalizados y no sobrescriben los integrados.",
+  "profiles": [
+    {
+      "id": "custom:example-tanque-iniciador",
+      "name": "Tanque iniciador",
+      "description": "Tanque que inicia el combate y se repliega hacia el grupo por debajo del 45 % de vida.",
+      "builtin": false,
+      "role": "tank",
+      "stance": "defensive",
+      "priority": "healer",
+      "positioning": "front",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 0,
+      "retreatHpPct": 35,
+      "potionHpPct": 45,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-tank-retreat",
+          "label": "Retirada preventiva al 45 %",
+          "enabled": true,
+          "condition": { "metric": "selfHpPct", "op": "<", "value": 45 },
+          "action": { "positioning": "back", "retreatHpPct": 55, "stance": "defensive" }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-sanador-escuadron",
+      "name": "Sanador de escuadrón",
+      "description": "Sanador con umbrales altos de curación, ahorro de energía, pánico y foco sanador en fase final.",
+      "builtin": false,
+      "role": "healer",
+      "stance": "defensive",
+      "priority": "nearest",
+      "positioning": "back",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 40,
+      "retreatHpPct": 35,
+      "potionHpPct": 50,
+      "healThresholdPct": 90,
+      "healCriticalPct": 65,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-healer-energy",
+          "label": "Ahorro de energía",
+          "enabled": true,
+          "condition": { "metric": "selfEnergyPct", "op": "<", "value": 20 },
+          "action": { "useAbilities": false }
+        },
+        {
+          "id": "rule:example-healer-panic",
+          "label": "Pánico: retirada al 60 %",
+          "enabled": true,
+          "condition": { "metric": "selfHpPct", "op": "<", "value": 45 },
+          "action": { "retreatHpPct": 60, "positioning": "back" }
+        },
+        {
+          "id": "rule:example-healer-late",
+          "label": "Fase final: foco sanador",
+          "enabled": true,
+          "condition": { "metric": "timeSec", "op": ">=", "value": 45 },
+          "action": { "priority": "healer" }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-hostigador-kiter",
+      "name": "Hostigador",
+      "description": "DPS a distancia que aumenta kiteo y retirada al bajar de vida, exige 3 enemigos para áreas y enfoca sanadores desde 25 s.",
+      "builtin": false,
+      "role": "ranged",
+      "stance": "defensive",
+      "priority": "lowestHp",
+      "positioning": "back",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 50,
+      "retreatHpPct": 30,
+      "potionHpPct": 50,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-ranged-kite",
+          "label": "Kitear más al 55 % de vida",
+          "enabled": true,
+          "condition": { "metric": "selfHpPct", "op": "<", "value": 55 },
+          "action": { "kiteRangePct": 75, "retreatHpPct": 50 }
+        },
+        {
+          "id": "rule:example-ranged-aoe",
+          "label": "Doble área con 3 enemigos cerca",
+          "enabled": true,
+          "condition": { "metric": "enemiesInRange", "op": ">=", "value": 3, "range": 8 },
+          "action": { "minEnemiesForAoe": 3 }
+        },
+        {
+          "id": "rule:example-ranged-late",
+          "label": "Foco sanador desde 25 s",
+          "enabled": true,
+          "condition": { "metric": "timeSec", "op": ">=", "value": 25 },
+          "action": { "priority": "healer" }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-asesino-sanadores",
+      "name": "Asesino de sanadores",
+      "description": "DPS cuerpo a cuerpo que caza sanadores y hace peeling si el equipo está herido; en fase tardía prioriza al más peligroso.",
+      "builtin": false,
+      "role": "melee",
+      "stance": "aggressive",
+      "priority": "healer",
+      "positioning": "front",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 1,
+      "kiteRangePct": 0,
+      "retreatHpPct": 25,
+      "potionHpPct": 45,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-melee-peel",
+          "label": "Peeling si el equipo está herido",
+          "enabled": true,
+          "condition": { "metric": "lowestAllyHpPct", "op": "<", "value": 45 },
+          "action": { "positioning": "escort", "priority": "nearest" }
+        },
+        {
+          "id": "rule:example-melee-late",
+          "label": "Foco al más peligroso en fase tardía",
+          "enabled": true,
+          "condition": { "metric": "timeSec", "op": ">=", "value": 40 },
+          "action": { "priority": "boss" }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-escolta-sanadores",
+      "name": "Escolta de sanadores",
+      "description": "Soporte que escolta al grupo, dosifica energía, exige 3 enemigos para áreas y protege cuando el aliado más herido baja del 50 %.",
+      "builtin": false,
+      "role": "support",
+      "stance": "defensive",
+      "priority": "lowestHp",
+      "positioning": "escort",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 40,
+      "retreatHpPct": 30,
+      "potionHpPct": 45,
+      "healThresholdPct": 85,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-support-energy",
+          "label": "Ahorro de energía",
+          "enabled": true,
+          "condition": { "metric": "selfEnergyPct", "op": "<", "value": 15 },
+          "action": { "useAbilities": false }
+        },
+        {
+          "id": "rule:example-support-aoe",
+          "label": "Área si hay 3 enemigos cerca",
+          "enabled": true,
+          "condition": { "metric": "enemiesInRange", "op": ">=", "value": 3, "range": 8 },
+          "action": { "minEnemiesForAoe": 3 }
+        },
+        {
+          "id": "rule:example-support-protect",
+          "label": "Protección si el aliado más herido está bajo 50 %",
+          "enabled": true,
+          "condition": { "metric": "lowestAllyHpPct", "op": "<", "value": 50 },
+          "action": { "positioning": "escort", "retreatHpPct": 45 }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-tanque-espera",
+      "name": "Tanque con espera",
+      "description": "Tanque que espera 10 s antes de entrar y desde los 60 s prioriza al jefe o al enemigo con más daño acumulado.",
+      "builtin": false,
+      "role": "tank",
+      "stance": "defensive",
+      "priority": "healer",
+      "positioning": "front",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 0,
+      "retreatHpPct": 30,
+      "potionHpPct": 45,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-tank-wait",
+          "label": "Esperar señal (10 s)",
+          "enabled": true,
+          "condition": { "metric": "timeSec", "op": "<", "value": 10 },
+          "action": { "positioning": "hold", "stance": "hold" }
+        },
+        {
+          "id": "rule:example-tank-focus",
+          "label": "Foco final",
+          "enabled": true,
+          "condition": { "metric": "timeSec", "op": ">=", "value": 60 },
+          "action": { "priority": "boss" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, afterEach, beforeEach } from 'vitest';
 import {
   alignSlotBehaviors, builtinBehaviorProfiles, cloneBehaviorProfile, defaultSlotBehavior, defaultSlotBehaviors,
-  effectiveBehavior, makeSlotBehavior, manualSlotBehaviors, newCustomBehaviorProfile,
+  effectiveBehavior, makeSlotBehavior, manualSlotBehaviors, newCustomBehaviorProfile, sanitizeBehaviorProfile, validateBehaviorProfile,
 } from '../src/engine/behavior';
 import { AutopilotController, autopilotOverridesFromCommands, autopilotTurnCommands } from '../src/engine/autopilot';
 import { compareTeams } from '../src/engine/compare';
@@ -331,6 +333,40 @@ describe('Autopiloto en turnos, online, perfiles guardados y replays', () => {
       steps++;
     }
     expect(replayWorld.result).toEqual(worldA.result);
+  });
+
+  it('los perfiles de ejemplo de docs/examples respetan el esquema y son válidos para el editor', () => {
+    const file = path.join(process.cwd(), 'docs', 'examples', 'autopilot-profiles.json');
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { format: string; version: number; profiles: any[] };
+    expect(raw.format).toBe('albion-zvz-autopilot-examples');
+    expect(raw.version).toBe(1);
+    expect(Array.isArray(raw.profiles)).toBe(true);
+    expect(raw.profiles.length).toBeGreaterThanOrEqual(6);
+    const names = new Set<string>();
+    for (const entry of raw.profiles) {
+      const clean = sanitizeBehaviorProfile(entry);
+      expect(clean.id.startsWith('custom:'), clean.id).toBe(true);
+      expect(clean.builtin).toBe(false);
+      expect(clean.name.length).toBeGreaterThan(3);
+      expect(names.has(clean.name), 'nombre duplicado: ' + clean.name).toBe(false);
+      names.add(clean.name);
+      expect(clean.rules.length, clean.name + ' sin reglas').toBeGreaterThan(0);
+      expect(validateBehaviorProfile(clean), clean.name + ': ' + validateBehaviorProfile(clean).join('; ')).toEqual([]);
+      expect(Object.values(clean.abilityKeys).every((v) => v === true)).toBe(true);
+      for (const rule of clean.rules) {
+        expect(rule.label.length).toBeGreaterThan(3);
+        expect(Object.keys(rule.action).length).toBeGreaterThan(0);
+      }
+      // El perfil resultante se puede asignar a una unidad y resolver sin errores.
+      expect(clean.role).toBe(entry.role);
+      const slot = makeSlotBehavior('auto', clean);
+      const resolved = alignSlotBehaviors(presetTeam('5v5', 'a'), [slot])[0];
+      expect(resolved.profileId).toBe(clean.id);
+      expect(resolved.profile?.name).toBe(clean.name);
+    }
+    expect([...names]).toEqual(expect.arrayContaining([
+      'Tanque iniciador', 'Sanador de escuadrón', 'Hostigador', 'Asesino de sanadores', 'Escolta de sanadores', 'Tanque con espera',
+    ]));
   });
 
   it('el comparador A/B usa el autopiloto táctico cuando recibe comportamientos', () => {

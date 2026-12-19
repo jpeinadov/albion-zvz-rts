@@ -49,7 +49,7 @@ Estado de partida: **v0.6.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 - [x] Auto activado por defecto en todas las unidades de todos los modos (tutorial en Manual por defecto, configurable) y cambio Auto/Manual o de perfil por unidad en la sala y en mitad de la batalla (selectores, botón de equipo, `G`, aviso claro; una orden manual pasa la unidad a Manual).
 - [x] Editor **Perfiles** (crear, duplicar, editar, eliminar) con persistencia local y guardado de perfiles/instantáneas junto a los equipos y replays.
 - [x] Integración en tiempo real local, por turnos WEGO, PvP online (lockstep y turnos con tramas/planes del autopiloto y comportamientos iniciales validados por el servidor), replays deterministas y comparador A/B con perfiles.
-- [x] 10 tests nuevos en `tests/autopilot.test.ts`; total actual **136 tests en 19 archivos**; `e2e:features` ampliado con autopiloto en sala, editor de perfiles, guardado con equipo, cambio en caliente y `G`.
+- [x] 10 tests nuevos en `tests/autopilot.test.ts`; total actual **137 tests en 19 archivos**; `e2e:features` ampliado con autopiloto en sala, editor de perfiles, guardado con equipo, cambio en caliente y `G`.
 
 ### Estado del Sprint C
 
@@ -59,7 +59,7 @@ Estado de partida: **v0.6.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 - [x] Dos mapas nuevos (Garganta de Cristal y Calzada de Ceniza) con cuellos de botella y cobertura, validados contra obstáculos y zonas.
 - [x] Modos de objetivo: **Captura de puntos** (zonas disputadas, captura de 2,5 s, 2 puntos/s por zona, meta 150) y **Reliquia** (recoger, llevar a base, soltar al morir, reaparecer, meta 3); terminan por puntuación o eliminación y aparecen en HUD, resultado, replay y CSV.
 - [x] Jefes con dos transiciones de fase observables (70 % y 35 %): nombre propio, refuerzo acumulativo de daño/poder/velocidad/enfriamientos, escudo, evento de timeline/log y menor intervalo de decisión de la IA para telegraphs encadenados; 1vBoss/5vBoss/20vBoss siguen terminando sin errores.
-- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total actual **136 tests en 19 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
+- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total actual **137 tests en 19 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
 
 ### Estado del Sprint B
 

@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 136 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, autopiloto/perfiles/reglas/online, QoL y batería de balance |
+| `npm test` | 137 tests unitarios, de simulación, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos JSON, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -512,6 +512,8 @@ El simulador usa los campos del cliente y los mide en ticks fijos de 0,05 s (las
 
 
 ## 20. Autopiloto táctico y perfiles de comportamiento
+
+> Guía ampliada con recetas paso a paso, ejemplos y solución de problemas: [`AUTOPILOT.md`](AUTOPILOT.md) · Perfiles de ejemplo validados: [`examples/autopilot-profiles.json`](examples/autopilot-profiles.json).
 
 ### Qué es
 - Cada unidad tiene un **modo de control** (`Auto` o `Manual`) y un **perfil de comportamiento**. Por defecto todas las unidades arrancan en **Auto** con el perfil de su rol (el tutorial de ejemplo empieza en Manual para que la guía tenga sentido; se puede activar Auto cuando quieras).

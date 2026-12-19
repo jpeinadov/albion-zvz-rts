@@ -263,7 +263,7 @@ function Autopiloto() {
         <li><strong>Comparador A/B y simulaciones</strong>: el comparador usa el autopiloto táctico con los perfiles y modos Auto/Manual de ambos equipos; iniciar una batalla local con todo en Auto equivale a una simulación con intervención opcional.</li>
       </ul>
       <div className="manual-callout">
-        <strong>Consejo:</strong> para simular rápido, deja todo en Auto y usa pausa/2×; para probar una composición concreta, cambia el perfil de una unidad (por ejemplo, un tanque con regla de retirada al 40 % o un sanador con prioridad Sanador enemigo) y guarda el equipo: los perfiles se cargan con él.
+        <strong>Consejo:</strong> para simular rápido, deja todo en Auto y usa pausa/2×; para probar una composición concreta, cambia el perfil de una unidad (por ejemplo, un tanque con regla de retirada al 40 % o un sanador con prioridad Sanador enemigo) y guarda el equipo: los perfiles se cargan con él. Guía ampliada con recetas paso a paso y perfiles de ejemplo en <code>docs/AUTOPILOT.md</code> y <code>docs/examples/autopilot-profiles.json</code>.
       </div>
     </article>
   );
