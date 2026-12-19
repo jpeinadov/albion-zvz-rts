@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.5.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.6.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -41,6 +41,15 @@ Estado de partida: **v0.5.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 1. **Sprint A (usabilidad + análisis inmediato)** — ✅ **completado**: pestañas/orden/filtros del resumen con persistencia, overheal/escudos absorbidos y barras por jugador, atajos de cámara (flechas, doble clic, minimapa clicable), código de build compartible (`AZR1.`), e importación de las 266 builds comunitarias de Albion Builds · Muspelmheim adaptadas a T7.0.
 2. **Sprint B (jugabilidad)** — ✅ **completado**: pathfinding A* con suavizado alrededor de obstáculos y formación en bloque, cola de órdenes con `Mayús` (con cancelación por `S` y soporte en replays/online/turnos), posturas Agresiva/Defensiva/Mantener y prioridades (cercano/menos salud/sanador/jefe-héroe) con foco visible, y audio procedural WebAudio con silencio/volumen.
 3. **Sprint C (análisis avanzado + contenido)** — ✅ **completado**: timeline sincronizada con replay y heatmap, comparador A/B estadístico con informe exportable, dos mapas nuevos y modos de objetivo (Captura de puntos y Reliquia), y jefes con fases.
+4. **Sprint D (automatización y simulación programable)** — ✅ **completado**: autopiloto táctico determinista por unidad activado por defecto, perfiles por rol y personalizados con reglas avanzadas, intervención Auto/Manual en caliente, perfiles guardados con equipos, y soporte en tiempo real, turnos, PvP online, replays y comparador.
+
+### Estado del Sprint D
+
+- [x] Autopiloto determinista por unidad (`src/engine/behavior.ts` + `src/engine/autopilot.ts`): perfiles integrados por rol, perfiles personalizados con reglas avanzadas por vida/energía/tiempo/rango/supervivientes, esquiva de telegraphs, posicionamiento/kiteo/retirada, uso de habilidades y poción.
+- [x] Auto activado por defecto en todas las unidades de todos los modos (tutorial en Manual por defecto, configurable) y cambio Auto/Manual o de perfil por unidad en la sala y en mitad de la batalla (selectores, botón de equipo, `G`, aviso claro; una orden manual pasa la unidad a Manual).
+- [x] Editor **Perfiles** (crear, duplicar, editar, eliminar) con persistencia local y guardado de perfiles/instantáneas junto a los equipos y replays.
+- [x] Integración en tiempo real local, por turnos WEGO, PvP online (lockstep y turnos con tramas/planes del autopiloto y comportamientos iniciales validados por el servidor), replays deterministas y comparador A/B con perfiles.
+- [x] 10 tests nuevos en `tests/autopilot.test.ts`; total actual **136 tests en 19 archivos**; `e2e:features` ampliado con autopiloto en sala, editor de perfiles, guardado con equipo, cambio en caliente y `G`.
 
 ### Estado del Sprint C
 
@@ -50,7 +59,7 @@ Estado de partida: **v0.5.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 - [x] Dos mapas nuevos (Garganta de Cristal y Calzada de Ceniza) con cuellos de botella y cobertura, validados contra obstáculos y zonas.
 - [x] Modos de objetivo: **Captura de puntos** (zonas disputadas, captura de 2,5 s, 2 puntos/s por zona, meta 150) y **Reliquia** (recoger, llevar a base, soltar al morir, reaparecer, meta 3); terminan por puntuación o eliminación y aparecen en HUD, resultado, replay y CSV.
 - [x] Jefes con dos transiciones de fase observables (70 % y 35 %): nombre propio, refuerzo acumulativo de daño/poder/velocidad/enfriamientos, escudo, evento de timeline/log y menor intervalo de decisión de la IA para telegraphs encadenados; 1vBoss/5vBoss/20vBoss siguen terminando sin errores.
-- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total actual **126 tests en 18 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
+- [x] 12 tests nuevos en `tests/sprintC.test.ts`; total actual **136 tests en 19 archivos**; E2E ampliado con objetivos, timeline/heatmap, replay con saltos, comparador y exportaciones.
 
 ### Estado del Sprint B
 

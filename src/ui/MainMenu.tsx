@@ -82,7 +82,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
           <div className="feature-card">
             <div className="feature-icon"><Crosshair size={19} /></div>
             <h3>Control RTS y PvP determinista</h3>
-            <p>Selección múltiple, grupos de control, feedback visual de órdenes, habilidades Q/W/E/R/D/F, combos, pociones y canalizaciones. Dos ritmos: tiempo real y por turnos. Biblioteca de equipos/builds, comparador A/B, replays y modo online determinista.</p>
+            <p>Selección múltiple, grupos de control, feedback visual de órdenes, habilidades Q/W/E/R/D/F, combos, pociones y canalizaciones. Autopiloto táctico programable por unidad con perfiles y reglas avanzadas, intervención Auto/Manual en caliente, dos ritmos (tiempo real y por turnos), biblioteca de equipos/builds, comparador A/B, replays y modo online determinista.</p>
             <div className="feature-tags"><span>Ratón + teclado</span><span>Salas por código</span><span>Tiempo real / Turnos</span></div>
           </div>
         </div>
@@ -223,6 +223,7 @@ function DataInfoModal({ onClose }: { onClose: () => void }) {
             <ul className="info-list">
               <li>Sin monturas, monturas de batalla, objetos de recolección, capas de facción irrelevantes, pociones de reinicio de mobs ni comida de recolección.</li>
               <li>Jefes PvE con <strong>fases por umbral de vida</strong> (70 % y 35 %): refuerzan daño/poder de habilidad, aceleran enfriamientos y velocidad, añaden un escudo y encadenan antes sus telegraphs; el dataset no incluye mobs esbirros invocables, así que las fases no generan unidades adicionales.</li>
+              <li>El <strong>autopiloto táctico</strong> (perfiles por rol, personalizados y reglas avanzadas) es una capa de automatización propia del simulador: usa solo información visible, es determinista y no replica la IA interna del cliente.</li>
               <li>Los multiplicadores de curación y «healing sickness» siguen la regla de dos sanadores en 10 s, pero no el resto de penalizaciones de zonas.</li>
               <li>La resiliencia por foco cuenta atacantes distintos en los últimos 10 s; el tipo de atacante se aproxima por el tipo de arma (melee/ranged).</li>
               <li>Las habilidades con invocaciones, cadenas complejas o teletransportes condicionales pueden figurar como «Adaptado»; las no soportadas no se pueden equipar.</li>

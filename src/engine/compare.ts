@@ -1,5 +1,6 @@
 import { AIController } from './ai';
-import type { Build, GameMode, MatchResult, ObjectiveKind } from './types';
+import { AutopilotController } from './autopilot';
+import type { Build, GameMode, MatchResult, ObjectiveKind, UnitBehaviorConfig } from './types';
 import { World } from './world';
 
 export interface CompareMatch {
@@ -77,7 +78,7 @@ export interface CompareResult {
   b: CompareSideStats;
   matches: CompareMatch[];
   significance: CompareSignificance;
-  config: { mode: GameMode; mapId: string; maxDuration: number; baseSeed: number; objective?: ObjectiveKind };
+  config: { mode: GameMode; mapId: string; maxDuration: number; baseSeed: number; objective?: ObjectiveKind; autopilot?: boolean };
 }
 
 export interface CompareOptions {
@@ -89,20 +90,24 @@ export interface CompareOptions {
   baseSeed?: number;
   objective?: ObjectiveKind;
   objectiveTarget?: number;
+  /** Comportamientos por ranura: si se indican, ambos bandos usan el autopiloto táctico. */
+  behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] };
 }
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Simula una partida IA vs IA de forma síncrona y devuelve el resultado y las métricas agregadas. */
-export function simulateAiMatch(opts: { mode: GameMode; mapId: string; teams: { a: Build[]; b: Build[] }; maxDuration: number; seed: number; objective?: ObjectiveKind; objectiveTarget?: number }): CompareMatch {
+export function simulateAiMatch(opts: { mode: GameMode; mapId: string; teams: { a: Build[]; b: Build[] }; maxDuration: number; seed: number; objective?: ObjectiveKind; objectiveTarget?: number; behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } }): CompareMatch {
   const world = new World({
     mode: opts.mode, mapId: opts.mapId, seed: opts.seed, maxDuration: opts.maxDuration,
     teams: { a: JSON.parse(JSON.stringify(opts.teams.a)) as Build[], b: JSON.parse(JSON.stringify(opts.teams.b)) as Build[] },
     ...(opts.objective ? { objective: opts.objective, objectiveTarget: opts.objectiveTarget } : {}),
+    ...(opts.behaviors ? { behaviors: JSON.parse(JSON.stringify(opts.behaviors)) } : {}),
   });
-  const aiA = new AIController(0, world, { difficulty: 'normal' });
-  const aiB = new AIController(1, world, { difficulty: 'normal' });
+  const useAutopilot = !!opts.behaviors;
+  const aiA = useAutopilot ? new AutopilotController(0, world) : new AIController(0, world, { difficulty: 'normal' });
+  const aiB = useAutopilot ? new AutopilotController(1, world) : new AIController(1, world, { difficulty: 'normal' });
   const maxSteps = Math.ceil((opts.maxDuration + 2) / 0.05);
   let steps = 0;
   while (!world.result && steps < maxSteps) {
@@ -210,6 +215,7 @@ export function compareTeams(opts: CompareOptions): CompareResult {
       mode: opts.mode, mapId: opts.mapId, teams: opts.teams, maxDuration,
       seed: baseSeed + i * 7919,
       objective: opts.objective, objectiveTarget: opts.objectiveTarget,
+      behaviors: opts.behaviors,
     }));
   }
   const side = (team: 0 | 1): CompareSideStats => {
@@ -246,7 +252,7 @@ export function compareTeams(opts: CompareOptions): CompareResult {
   return {
     iterations, a: side(0), b: side(1), matches,
     significance: buildSignificance(matches, iterations),
-    config: { mode: opts.mode, mapId: opts.mapId, maxDuration, baseSeed, ...(opts.objective ? { objective: opts.objective } : {}) },
+    config: { mode: opts.mode, mapId: opts.mapId, maxDuration, baseSeed, ...(opts.objective ? { objective: opts.objective } : {}), ...(opts.behaviors ? { autopilot: true } : {}) },
   };
 }
 

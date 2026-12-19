@@ -3,6 +3,22 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.6.0] — 2026-12-19
+
+Sprint D: autopiloto táctico programable por unidad, perfiles y reglas avanzadas.
+
+### Añadido
+- **Autopiloto determinista por unidad** (`src/engine/behavior.ts`, `src/engine/autopilot.ts`): emite los mismos comandos que un jugador (mover, atacar, atacar-mover, lanzar habilidades Q/W/E/D/R/F/1, mantener, postura y prioridad) usando solo información visible, sin aleatoriedad, y registra todo en `World`. Por defecto **todas las unidades arrancan en Auto** con el perfil de su rol (el tutorial empieza en Manual para conservar la guía interactiva); el controlador incluye prioridad de objetivo, posicionamiento (vanguardia/retaguardia/mantener/escoltar), kiteo, retirada, curación con umbrales, poción, uso selectivo de ranuras de habilidad y **esquiva de telegraphs enemigos**.
+- **Perfiles integrados y personalizados**: tanque, sanador, DPS distancia, DPS melee y soporte; editor **Perfiles** en la sala (`BehaviorProfilesModal`) para crear, duplicar, editar y eliminar perfiles con campos base y **reglas avanzadas** (condiciones por vida propia/energía/vida del aliado más herido/tiempo/enemigos o aliados en rango/supervivientes, operadores y acciones que sobrescriben postura, prioridad, posicionamiento, habilidades, esquiva o umbrales). Persistencia local en `albion-zvz-behaviors-v1` y guardado de perfiles/instantáneas junto a los equipos y replays.
+- **Control Auto/Manual e intervención en caliente**: botón Auto/Manual y selector de perfil por ranura en la sala (más botón para activar/desactivar el autopiloto de todo el equipo); en batalla, selectores **Control** y **Perfil** en la ficha de unidad para la selección, atajo `G` para alternar Manual/Auto, indicadores `AUTO`/`MAN` en roster/hover/ficha y aviso claro. Cualquier orden manual sobre una unidad en Auto la pasa a Manual («Control manual») para que el autopiloto no sobrescriba la intervención.
+- **Comando determinista `behavior`**: cambia modo y/o perfil (con instantánea opcional del perfil) como orden persistente que no consume la acción del turno; queda en `recordedCommands`, timeline (marcador ⚙), replays y frames online.
+- **Integración completa**: tiempo real local (autopiloto para ambos equipos según perfiles; IA clásica en tutorial, IA de jefe en PvE), por turnos WEGO local (`autopilotTurnCommands`, plan de una acción por unidad Auto), PvP online tiempo real (proveedor de órdenes en `LockstepSession` por trama) y por turnos (`TurnLockstepSession.submitLocal` añade el plan Auto), servidor actualizado para validar/retransmitir `behaviors` iniciales por lado, replays con comportamientos iniciales y comandos `behavior`, y **comparador A/B** usando autopiloto táctico cuando recibe los comportamientos de los equipos.
+- **UI**: tarjetas de la sala con modo/perfil, modal Perfiles con reglas avanzadas, ficha de unidad con Control/Perfil y pill de estado, contador de unidades en Auto en la selección y roster, tarjeta hover con control/perfil, y nueva sección **Autopiloto** en el manual in-app (10 secciones).
+- **Tests**: 10 tests nuevos en `tests/autopilot.test.ts` (Auto por defecto, comandos behavior, reglas avanzadas, determinismo, exclusión de manuales, esquiva de telegraphs, batalla 20v20, planificación por turnos, online por turnos, perfiles/equipos guardados, replays y comparador con perfiles); total **136 tests en 19 archivos**. `e2e:features` ampliado con autopiloto por defecto, cambio Auto/Manual, editor de perfiles con reglas, guardado con equipo, cambio de perfil en caliente y `G`.
+
+### Documentación
+- README, manual in-app (nueva pestaña Autopiloto), `docs/MANUAL.md` (§20), `docs/ROADMAP.md` (Sprint D completado), `docs/PUBLISHING.md` y `docs/FIDELITY.md` actualizados; versión `0.6.0` en `package.json`/`package-lock.json`.
+
 ## [0.5.1] — 2026-12-18
 
 Corrección de la carga de plantillas en la sala de preparación.

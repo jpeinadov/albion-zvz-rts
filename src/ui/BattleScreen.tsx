@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataset, items, spellName, spells } from '../data';
-import { BarChart3, BookOpen, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, PanelRightClose, PanelRightOpen, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Users, Zap, ZoomIn, ZoomOut } from 'lucide-react';
+import { BarChart3, BookOpen, Bot, Box, Check, ChevronDown, ChevronUp, Clock, Crown, Crosshair, Eye, EyeOff, FastForward, Flag, Focus, Footprints, GraduationCap, Grid2X2, Heart, LogOut, PanelRightClose, PanelRightOpen, Pause, Play, RotateCcw, RotateCw, Shield, Skull, Sparkles, Swords, Target, Users, Zap, ZoomIn, ZoomOut } from 'lucide-react';
 import { AIController } from '../engine/ai';
+import { AutopilotController, autopilotTurnCommands } from '../engine/autopilot';
 import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
-import type { AbilityKey, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
+import { builtinBehaviorProfiles, cloneBehaviorProfile } from '../engine/behavior';
+import type { AbilityKey, BehaviorMode, BehaviorProfile, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
 import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
@@ -19,7 +21,7 @@ import { assetUrl } from './assetUrl';
 import { DEFAULT_BATTLE_VIEW, MAX_ZOOM, MIN_ZOOM, ROTATE_STEP_DEG, ZOOM_STEP, clampZoom, normalizeYaw, type BattleView } from './camera';
 import { ItemIcon, SpellIcon, SupportBadge } from './icons';
 import { ResultPanel } from './ResultPanel';
-import { saveReplay } from '../engine/storage';
+import { loadCustomBehaviors, saveReplay } from '../engine/storage';
 
 const HOTKEYS: Array<{ key: AbilityKey; label: string; title: string }> = [
   { key: 'q', label: 'Q', title: 'Habilidad Q del arma' },
@@ -40,6 +42,7 @@ const TURN_PLANNING_SECONDS = 60;
 
 const STANCE_LABEL: Record<Stance, string> = { aggressive: 'Agresiva', defensive: 'Defensiva', hold: 'Mantener' };
 const PRIORITY_LABEL: Record<TargetPriority, string> = { nearest: 'Más cercano', lowestHp: 'Menos salud', healer: 'Sanador', boss: 'Jefe / héroe' };
+const MANUAL_ORDER_TYPES = new Set<Command['type']>(['move', 'attack', 'attackMove', 'cast', 'stop', 'hold', 'stance', 'priority']);
 
 export interface BattleOnlineBridge {
   rhythm: GameRhythm;
@@ -176,7 +179,12 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     if (online) return;
     const bossEncounter = aiTeam !== null && world.units.some((u) => u.team === aiTeam && u.isBoss);
     if (!isTurns) {
-      const ai = !isReplay && aiTeam !== null ? (bossEncounter ? new BossAIController(aiTeam, world) : new AIController(aiTeam, world, { difficulty: aiDifficulty })) : null;
+      const ai = !isReplay && aiTeam !== null
+        ? (bossEncounter ? new BossAIController(aiTeam, world)
+          : tutorial ? new AIController(aiTeam, world, { difficulty: aiDifficulty })
+            : new AutopilotController(aiTeam, world))
+        : null;
+      const localAuto = !isReplay ? new AutopilotController(localTeam, world) : null;
       // Reproducción determinista: se reaplican las órdenes grabadas en su tick exacto.
       const replayQueue = isReplay ? replayCommands!.slice().sort((a, b) => a.tick - b.tick) : [];
       let replayIdx = 0;
@@ -197,7 +205,11 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         acc += dt * speedRef.current;
         let steps = 0;
         while (acc >= 0.05 && steps < 8) {
-          if (isReplay) applyReplayDue(); else ai?.tick();
+          if (isReplay) applyReplayDue();
+          else {
+            localAuto?.tick();
+            ai?.tick();
+          }
           world.step(0.05);
           acc -= 0.05;
           steps++;
@@ -237,7 +249,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [world, aiTeam, online, isTurns, aiDifficulty, isReplay, replayCommands, localTeam]);
+  }, [world, aiTeam, online, isTurns, aiDifficulty, isReplay, replayCommands, localTeam, tutorial]);
 
   // Audio procedural: procesa las señales del mundo (local, online, turnos y replays) y desbloquea WebAudio con el primer gesto.
   useEffect(() => {
@@ -337,6 +349,32 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     advance();
   }, [world, localTeam, advance]);
 
+  const changeBehavior = useCallback((unitIds: string[], mode: BehaviorMode | undefined, profile?: BehaviorProfile) => {
+    if (world.result || isReplay || !canIssueNow) return;
+    const ids = unitIds.filter((id) => {
+      const u = world.get(id);
+      return !!u && u.alive && u.team === localTeam;
+    });
+    if (!ids.length || (!mode && !profile)) return;
+    const parts: string[] = [];
+    if (mode) parts.push(mode === 'manual' ? '✋ Manual' : '🤖 Auto');
+    if (profile) parts.push('Perfil: ' + profile.name);
+    const countTxt = ids.length === 1 ? '1 unidad' : ids.length + ' unidades';
+    setOrderFeedback({ id: Date.now() + Math.random(), text: (isTurns ? 'Preparada: ' : '') + parts.join(' · ') + ' · ' + countTxt });
+    sfx.ui();
+    const partial: Omit<Command, 'tick' | 'player'> = {
+      type: 'behavior', unitIds: ids,
+      ...(mode ? { behaviorMode: mode } : {}),
+      ...(profile ? { behaviorProfile: cloneBehaviorProfile(profile), behaviorProfileId: profile.id } : {}),
+    };
+    if (!isTurns) {
+      if (onlineRealtime) onlineRealtime.sendCommand?.({ ...partial, tick: 0, player: localTeam });
+      else world.applyCommand(localTeam, { ...partial, tick: world.tick, player: localTeam });
+      return;
+    }
+    queuePlannedCommand({ ...partial, queue: undefined });
+  }, [world, localTeam, isReplay, isTurns, onlineRealtime, canIssueNow, queuePlannedCommand]);
+
   const issueCommand = useCallback((partial: Omit<Command, 'tick' | 'player'>) => {
     if (world.result || isReplay) return;
     if (isTurns && !canIssueNow) return;
@@ -351,6 +389,14 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       }
     }
     const countTxt = partial.unitIds.length === 1 ? '1 unidad' : partial.unitIds.length + ' unidades';
+    // Una orden manual sobre unidades en Auto las pasa a control manual para que el
+    // autopiloto no sobrescriba la intervención; se puede devolver a Auto cuando quieras.
+    const autoUnitIds = partial.type !== 'behavior' && MANUAL_ORDER_TYPES.has(partial.type)
+      ? partial.unitIds.filter((id) => {
+        const u = world.get(id);
+        return !!u && u.alive && u.team === localTeam && u.behaviorMode === 'auto';
+      })
+      : [];
     let fb = '';
     if (partial.type === 'move') fb = (queued ? '↪ ' : '➜ ') + (queued ? 'Encolar mover' : 'Mover') + ' · ' + countTxt;
     else if (partial.type === 'attack') fb = (queued ? '↪ ' : '⚔ ') + (queued ? 'Encolar atacar' : 'Atacar') + ' · ' + countTxt;
@@ -360,19 +406,25 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     else if (partial.type === 'stance' && partial.stance) fb = '🛡 Postura: ' + STANCE_LABEL[partial.stance] + ' · ' + countTxt;
     else if (partial.type === 'priority' && partial.priority) fb = '🎯 Prioridad: ' + PRIORITY_LABEL[partial.priority] + ' · ' + countTxt;
     else if (partial.type === 'cast' && partial.abilityKey) fb = (queued ? '↪ ' : '✨ ') + (queued ? 'Encolar ' : '') + planLabel('cast', partial.abilityKey) + ' · ' + countTxt;
+    if (fb && autoUnitIds.length) fb += ' · Control manual';
     if (fb) setOrderFeedback({ id: Date.now() + Math.random(), text: (isTurns ? 'Preparada: ' : '') + fb });
     sfx.ui();
     const outPartial = isTurns ? { ...partial, queue: undefined } : partial;
-    if (!isTurns) {
-      if (onlineRealtime) {
-        const cmd: Command = { ...outPartial, tick: 0, player: localTeam };
-        onlineRealtime.sendCommand?.(cmd);
-      } else {
-        world.applyCommand(localTeam, { ...outPartial, tick: world.tick, player: localTeam });
+    const dispatch = (p: Omit<Command, 'tick' | 'player'>) => {
+      const pp = isTurns ? { ...p, queue: undefined } : p;
+      if (!isTurns) {
+        if (onlineRealtime) {
+          const cmd: Command = { ...pp, tick: 0, player: localTeam };
+          onlineRealtime.sendCommand?.(cmd);
+        } else {
+          world.applyCommand(localTeam, { ...pp, tick: world.tick, player: localTeam });
+        }
+        return;
       }
-      return;
-    }
-    queuePlannedCommand(outPartial);
+      queuePlannedCommand(pp);
+    };
+    if (autoUnitIds.length) dispatch({ type: 'behavior', unitIds: autoUnitIds, behaviorMode: 'manual' });
+    dispatch(outPartial);
   }, [world, localTeam, isTurns, onlineRealtime, canIssueNow, queuePlannedCommand, tutorial, markFlag, isReplay]);
 
   const endTurn = useCallback(() => {
@@ -394,12 +446,19 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     let aiCmds: Command[] = [];
     if (aiTeam !== null) {
       const bossEncounter = world.units.some((u) => u.team === aiTeam && u.isBoss);
-      const planner = bossEncounter ? new BossAIController(aiTeam, world, { plan: true }) : new AIController(aiTeam, world, { plan: true, difficulty: aiDifficulty });
+      const planner = bossEncounter
+        ? new BossAIController(aiTeam, world, { plan: true })
+        : tutorial
+          ? new AIController(aiTeam, world, { plan: true, difficulty: aiDifficulty })
+          : new AutopilotController(aiTeam, world, { plan: true });
       aiCmds = clampTurnOrders(world, planner.planTurn());
     }
     // Una sola acción por unidad y turno; además el Mundo limita a una habilidad
     // por unidad durante la ventana de resolución (no se pueden lanzar dos a la vez).
-    const playerCmds = clampTurnOrders(world, planQueueRef.current.slice()).map((cmd) => ({ ...cmd, tick: world.tick }));
+    // Las unidades locales en Auto añaden su plan de turno según su perfil.
+    const rawPlayer = planQueueRef.current.slice();
+    const autoPlayer = autopilotTurnCommands(world, localTeam, rawPlayer);
+    const playerCmds = clampTurnOrders(world, [...rawPlayer, ...autoPlayer]).map((cmd) => ({ ...cmd, tick: world.tick }));
     world.beginTurnResolution();
     for (const cmd of playerCmds) world.applyCommand(localTeam, { ...cmd, tick: world.tick, player: localTeam });
     for (const cmd of aiCmds) world.applyCommand(aiTeam!, cmd);
@@ -410,7 +469,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     phaseRef.current = 'resolve';
     setLocalPhase('resolve');
     advance();
-  }, [world, onlineTurns, isTurns, localTeam, aiTeam, aiDifficulty, advance]);
+  }, [world, onlineTurns, isTurns, localTeam, aiTeam, aiDifficulty, advance, tutorial]);
 
   const selectedAlive = useMemo(() => selectedIds.filter((id) => world.get(id)?.alive), [selectedIds, world, world.version, planVersion]);
   const activeUnit = useMemo(() => {
@@ -421,6 +480,14 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   }, [activeUnitId, selectedAlive, world, world.version]);
   const primary = activeUnit ?? world.units.find((u) => u.alive && u.team === localTeam) ?? null;
   const castingNow = !!primary?.casting;
+  const [customProfiles] = useState<BehaviorProfile[]>(() => loadCustomBehaviors());
+  const profileChoices = useMemo(() => {
+    const map = new Map<string, BehaviorProfile>();
+    for (const p of builtinBehaviorProfiles()) map.set(p.id, p);
+    for (const p of customProfiles) map.set(p.id, p);
+    for (const u of world.units) if (u.behaviorProfile) map.set(u.behaviorProfile.id, u.behaviorProfile);
+    return [...map.values()];
+  }, [customProfiles, world]);
 
   const triggerAbility = useCallback((key: AbilityKey, queue = false) => {
     if (!canIssueNow) return;
@@ -482,6 +549,14 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       if (ev.code === 'Space') { if (!online && !isTurns) { ev.preventDefault(); setPaused((p) => !p); } return; }
       if (ev.code === 'Enter' && isTurns) { ev.preventDefault(); endTurn(); return; }
       if (ev.code === 'KeyA') { if (canIssueNow) setAim((a) => (a && a.type === 'attackMove' ? null : { type: 'attackMove', ...(ev.shiftKey ? { queue: true } : {}) })); return; }
+      if (ev.code === 'KeyG') {
+        if (!canIssueNow) return;
+        const ids = selectedIds.filter((id) => world.get(id)?.alive && world.get(id)!.team === localTeam);
+        if (!ids.length) return;
+        const autoIds = ids.filter((id) => world.get(id)!.behaviorMode === 'auto');
+        changeBehavior(ids, autoIds.length === ids.length ? 'manual' : 'auto');
+        return;
+      }
       const key = KEY_BY_CODE[ev.code];
       if (key) { ev.preventDefault(); triggerAbility(key, ev.shiftKey); return; }
       if (!canIssueNow) return;
@@ -492,7 +567,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [world, selectedIds, online, isTurns, canIssueNow, issueCommand, triggerAbility, endTurn, localTeam, tutorial, markFlag, world.version]);
+  }, [world, selectedIds, online, isTurns, canIssueNow, issueCommand, triggerAbility, endTurn, localTeam, tutorial, markFlag, world.version, changeBehavior]);
 
   // Si el turno local acaba de resolverse, limpiamos apuntado y el estado de "planeadas".
   useEffect(() => {
@@ -681,7 +756,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                   ? <span>Resolviendo las órdenes de ambos equipos durante <strong>2,0 s</strong> de combate simulado…</span>
                   : <span>Clic der.: preparar movimiento/ataque dentro del <strong>aro azul de rango</strong> · <strong>Q W E R D F 1</strong>: preparar una habilidad · <strong>una sola acción por unidad y turno</strong>: una orden nueva sustituye a la anterior · <strong>Enter</strong>: finalizar turno y resolver 2,0 s</span>)
             ) : (
-              <span>Clic izq.: seleccionar / caja de selección · Clic der.: mover o atacar · <strong>Mayús+clic der./habilidad</strong>: encolar orden · <strong>A</strong>: ataque-movimiento · <strong>S</strong>: parar · <strong>H</strong>: mantener · <strong>Q W E R D F 1</strong>: habilidades · <strong>Espacio</strong>: pausa</span>
+              <span>Clic izq.: seleccionar / caja de selección · Clic der.: mover o atacar · <strong>Mayús+clic der./habilidad</strong>: encolar orden · <strong>A</strong>: ataque-movimiento · <strong>S</strong>: parar · <strong>H</strong>: mantener · <strong>G</strong>: Auto/Manual · <strong>Q W E R D F 1</strong>: habilidades · <strong>Espacio</strong>: pausa</span>
             )}
           </div>
           {onlineTurns && onlineTurnState?.opponentSubmitted && !onlineTurnState.submitted && (
@@ -749,7 +824,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           {sideTab === 'units' && (
             <>
               <div className="side-section">
-                <h3>Tu equipo <small>{selectedAlive.length} seleccionadas</small></h3>
+                <h3>Tu equipo <small>{selectedAlive.length} seleccionadas · {localRoster.filter((u) => u.alive && u.behaviorMode === 'auto').length}/{localRoster.filter((u) => u.alive).length} en Auto</small></h3>
                 <div className="unit-list">
                   {localRoster.map((u) => (
                     <RosterRow key={u.id} unit={u} world={world} selected={selectedIds.includes(u.id)} active={primary?.id === u.id} onClick={() => onSelect([u.id])} />
@@ -853,6 +928,38 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                     {(Object.keys(PRIORITY_LABEL) as TargetPriority[]).map((k) => <option key={k} value={k}>{PRIORITY_LABEL[k]}</option>)}
                   </select>
                 </label>
+              </div>
+              <div className="behavior-controls">
+                <label title="Auto: el autopiloto táctico emite órdenes por esta unidad según su perfil. Manual: solo obedece tus órdenes. Atajo: G sobre la selección.">
+                  <span>Control</span>
+                  <select
+                    value={primary.behaviorMode}
+                    disabled={!canIssueNow}
+                    aria-label="Modo de control"
+                    onChange={(e) => changeBehavior(selectedAlive, e.target.value as BehaviorMode)}
+                  >
+                    <option value="auto">🤖 Auto</option>
+                    <option value="manual">✋ Manual</option>
+                  </select>
+                </label>
+                <label title="Perfil de comportamiento del autopiloto (integrado o personalizado). Se aplica a las unidades seleccionadas sin cambiar su modo Auto/Manual.">
+                  <span>Perfil</span>
+                  <select
+                    value={primary.behaviorProfileId}
+                    disabled={!canIssueNow}
+                    aria-label="Perfil de comportamiento"
+                    onChange={(e) => {
+                      const profile = profileChoices.find((p) => p.id === e.target.value);
+                      if (profile) changeBehavior(selectedAlive, undefined, profile);
+                    }}
+                  >
+                    {profileChoices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    {!profileChoices.some((p) => p.id === primary.behaviorProfileId) && <option value={primary.behaviorProfileId}>{primary.behaviorProfileName}</option>}
+                  </select>
+                </label>
+                <span className={'behavior-pill ' + primary.behaviorMode} title="Estado del autopiloto de la unidad primaria">
+                  {primary.behaviorMode === 'auto' ? <><Bot size={11} /> AUTO · {primary.behaviorProfileName}</> : <>✋ MANUAL</>}
+                </span>
               </div>
               <div className="statuses">
                 {primary.bossPhase && primary.bossPhase > 1 && <span className="status-pill boss">Fase {primary.bossPhase}{primary.bossPhaseName ? ' · ' + primary.bossPhaseName : ''}</span>}
@@ -966,6 +1073,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           <div className="big-count">{selectedAlive.length}<small> / {localRoster.length} vivas</small></div>
           <div className="muted small"><Swords size={12} /> Daño infligido: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.damageDealt, 0)).toLocaleString('es-ES')}</strong></div>
           <div className="muted small"><Heart size={12} /> Curación: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.healingDone, 0)).toLocaleString('es-ES')}</strong></div>
+          <div className="muted small"><Bot size={12} /> Autopiloto: <strong>{localRoster.filter((u) => u.alive && u.behaviorMode === 'auto').length}/{localRoster.filter((u) => u.alive).length}</strong> en Auto <span className="muted">(G alterna Manual/Auto)</span></div>
           {isTurns && <div className="muted small">Órdenes preparadas: <strong>{plannedCount}</strong></div>}
           {Object.keys(controlGroupsRef.current).length > 0 && (
             <div className="control-groups" key={groupsVersion}>
@@ -1028,10 +1136,18 @@ function planLabel(type: string, abilityKey?: AbilityKey): string {
   if (type === 'attackMove') return 'Atacar-mover';
   if (type === 'stance') return 'Postura';
   if (type === 'priority') return 'Prioridad';
+  if (type === 'behavior') return 'Comportamiento';
   return type;
 }
 
 function commandDestination(c: Command): string {
+  if (c.type === 'behavior') {
+    const bits: string[] = [];
+    if (c.behaviorMode) bits.push(c.behaviorMode === 'manual' ? 'Manual' : 'Auto');
+    if (c.behaviorProfile) bits.push(c.behaviorProfile.name);
+    else if (c.behaviorProfileId) bits.push(c.behaviorProfileId);
+    return bits.join(' · ');
+  }
   if (c.targetUnitId) return '→ #' + c.targetUnitId;
   if (c.pos) return '→ ' + c.pos.x.toFixed(1) + ', ' + c.pos.y.toFixed(1);
   return '';
@@ -1071,6 +1187,11 @@ function UnitHoverCard({ unit, world }: { unit: UnitState; world: World }) {
         Postura: <strong>{STANCE_LABEL[unit.stance]}</strong> · Prioridad: <strong>{PRIORITY_LABEL[unit.targetPriority]}</strong>
         {unit.orderQueue && unit.orderQueue.length > 0 ? <> · Cola: <strong>{unit.orderQueue.length}</strong></> : null}
       </div>
+      {!unit.isBoss && (
+        <div className={'hover-behavior ' + unit.behaviorMode}>
+          Control: <strong>{unit.behaviorMode === 'auto' ? 'Auto' : 'Manual'}</strong> · Perfil: <strong>{unit.behaviorProfileName || unit.behaviorProfileId}</strong>
+        </div>
+      )}
       {boss && unit.bossPhase && unit.bossPhase > 1 && (
         <div className="hover-phase">Fase <strong>{unit.bossPhase}</strong>{unit.bossPhaseName ? ' · ' + unit.bossPhaseName : ''}</div>
       )}
@@ -1115,7 +1236,7 @@ function RosterRow({ unit, world, selected, active, onClick }: { unit: UnitState
   return (
     <button type="button" className={'roster-row ' + (unit.team === 0 ? 'blue' : 'red') + (unit.alive ? '' : ' dead') + (selected ? ' selected' : '') + (active ? ' active' : '') + (unit.isBoss ? ' boss' : '')} onClick={onClick} title={unit.displayName}>
       <UnitPortrait unit={unit} size={26} />
-      <span className="rr-name">{shortName} {unit.isBoss ? <small className="boss-chip"><Crown size={9} /> JEFE</small> : <small>#{unit.id.slice(1)}</small>}</span>
+      <span className="rr-name">{shortName} {unit.isBoss ? <small className="boss-chip"><Crown size={9} /> JEFE</small> : <small>#{unit.id.slice(1)}</small>}{!unit.isBoss && <span className={'rr-behavior ' + unit.behaviorMode} title={unit.behaviorMode === 'auto' ? 'Autopiloto: ' + (unit.behaviorProfileName || unit.behaviorProfileId) : 'Control manual (perfil: ' + (unit.behaviorProfileName || unit.behaviorProfileId) + ')'}>{unit.behaviorMode === 'auto' ? 'AUTO' : 'MAN'}</span>}</span>
       <span className="rr-bar"><span style={{ width: (unit.alive ? frac * 100 : 0) + '%' }} /></span>
       <span className="rr-num">{unit.alive ? Math.round(unit.statsTotals.damageDealt / 100) / 10 + "k" : <Skull size={12} />}</span>
     </button>

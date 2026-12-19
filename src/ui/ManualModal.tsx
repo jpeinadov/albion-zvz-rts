@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { BookOpen, CircleHelp, Compass, Crown, Film, Globe, GraduationCap, Hammer, Hourglass, MousePointer2, Scale, Sparkles, Swords, X } from 'lucide-react';
+import { BookOpen, Bot, CircleHelp, Compass, Crown, Film, Globe, GraduationCap, Hammer, Hourglass, MousePointer2, Scale, Sparkles, Swords, X } from 'lucide-react';
 
-type TabId = 'inicio' | 'controles' | 'builds' | 'turnos' | 'online' | 'pve' | 'avanzado' | 'tutorial' | 'ayuda';
+type TabId = 'inicio' | 'controles' | 'builds' | 'auto' | 'turnos' | 'online' | 'pve' | 'avanzado' | 'tutorial' | 'ayuda';
 
 const TABS: Array<{ id: TabId; title: string; icon: ReactNode }> = [
   { id: 'inicio', title: 'Primeros pasos', icon: <Compass size={17} /> },
   { id: 'controles', title: 'Controles', icon: <MousePointer2 size={17} /> },
   { id: 'builds', title: 'Equipos y builds', icon: <Hammer size={17} /> },
+  { id: 'auto', title: 'Autopiloto', icon: <Bot size={17} /> },
   { id: 'turnos', title: 'Por turnos', icon: <Hourglass size={17} /> },
   { id: 'online', title: 'PvP online', icon: <Globe size={17} /> },
   { id: 'pve', title: 'Jefes PvE', icon: <Crown size={17} /> },
@@ -44,6 +45,7 @@ export function ManualModal({ onClose, initialTab = 'inicio' }: { onClose: () =>
             {tab === 'inicio' && <Inicio />}
             {tab === 'controles' && <Controles />}
             {tab === 'builds' && <Builds />}
+            {tab === 'auto' && <Autopiloto />}
             {tab === 'turnos' && <Turnos />}
             {tab === 'online' && <Online />}
             {tab === 'pve' && <Pve />}
@@ -89,6 +91,7 @@ function Inicio() {
         <li><strong>Iconos</strong>: objetos desde la API oficial de render de Albion y habilidades desde la API oficial de hechizos con respaldo en All Things Albion e icono del objeto.</li>
         <li><strong>Batalla</strong>: efectos y gráficos procedurales, cámara 2.5D con desplazamiento libre, zoom 45 %–350 %, flechas, doble clic para centrar y minimapa clicable; panel lateral con pestañas Resumen/Unidades/Registro, filtros, orden y métricas de DPS, HPS, DTPS, overheal y escudos absorbidos.</li>
         <li><strong>Movimiento táctico y audio</strong>: pathfinding A* rodeando obstáculos, formación en bloque, cola de órdenes con Mayús, posturas y prioridades de objetivo con foco marcado, y sonido procedural WebAudio con silencio y volumen.</li>
+        <li><strong>Autopiloto táctico programable</strong>: activado por defecto en todas las unidades (excepto el tutorial, que empieza en Manual para que la guía tenga sentido) con perfiles por rol y perfiles personalizados con reglas avanzadas por vida, energía, tiempo o enemigos. Puedes cambiar cualquier unidad entre Auto y Manual en la sala o en mitad de la batalla, cambiar su perfil en caliente, guardar perfiles con los equipos y usar el autopiloto en local, turnos, PvP online, replays y comparador A/B.</li>
       </ul>
       <h3>Requisitos</h3>
       <p>Navegador moderno de escritorio con teclado y ratón. Para el modo online hacen falta dos navegadores o pestañas y el servidor de salas arrancado (<code>npm run dev:full</code> o <code>npm start</code>).</p>
@@ -126,7 +129,10 @@ function Controles() {
     ['Mayús + clic derecho / Mayús + habilidad (tiempo real)', 'Encolar la orden tras la orden actual de la unidad (mover, atacar, atacar-mover o lanzar; máximo 8). S, Mantener o una orden nueva cancelan la cola.'],
     ['Ficha de unidad: Postura / Prioridad', 'Postura Agresiva (persigue y ataca enemigos cercanos), Defensiva (solo responde si se acercan) o Mantener (no persigue); prioridad Más cercano, Menos salud, Sanador o Jefe/héroe.'],
     ['Botón de sonido y volumen (barra superior)', 'Silenciar o activar el audio procedural y regular su volumen; las preferencias se recuerdan entre sesiones.'],
-    ['Panel Resumen: Línea de tiempo', 'Curvas de salud, daño acumulado, curación y objetivo por equipo, actualizadas en vivo; los marcadores de bajas (☠), habilidades (✦), fases de jefe (♛) y objetivo (⚑) muestran el evento al pasar el ratón y, en un replay, saltan a ese instante.'],
+    [<Key>G</Key>, 'Alternar las unidades seleccionadas entre control Auto (autopiloto) y Manual.'],
+    ['Ficha de unidad: Control / Perfil', 'Elegir Auto o Manual para las unidades seleccionadas y su perfil de comportamiento (integrado o personalizado). Se puede cambiar en mitad de la batalla; una orden manual pasa automáticamente a Manual.'],
+    ['Sala: Perfiles / Desactivar autopiloto', 'Abrir el editor de perfiles (integrantes, personalizados, duplicar, reglas avanzadas) o activar/desactivar el autopiloto de todas las ranuras del equipo.'],
+    ['Panel Resumen: Línea de tiempo', 'Curvas de salud, daño acumulado, curación y objetivo por equipo, actualizadas en vivo; los marcadores de bajas (☠), habilidades (✦), fases de jefe (♛), objetivo (⚑) y cambios de comportamiento (⚙) muestran el evento al pasar el ratón y, en un replay, saltan a ese instante.'],
     ['Panel Resumen: Mapa de calor', 'Botones Ninguno / Daño / Bajas / Recorridos para superponer la capa analítica en el campo (y en el minimapa) y botón Exportar PNG para descargar una captura cenital.'],
     ['Replay: deslizador de repetición', 'Arrastra para reconstruir la partida en ese instante exacto (reaplica las órdenes grabadas hasta ese tick) y continúa desde ahí; pausa con Espacio.'],
     ['Modo de objetivo (HUD esquina superior izquierda)', 'Muestra los puntos o reliquias de cada equipo, el objetivo de victoria, el estado de las zonas de captura (capturada, disputada o progreso) o el estado de la reliquia (centro, en camino, en el suelo o reaparece).'],
@@ -206,6 +212,7 @@ function Builds() {
       <h3>Plantillas y composiciones</h3>
       <p>El botón «Cargar plantilla ZvZ» rellena el equipo con una composición equilibrada de tanques, sanadores, DPS a distancia, soporte y cuerpo a cuerpo y muestra un aviso de confirmación (si el equipo ya era la plantilla inicial, el aviso aclara que se ha recargado). En 10v10 y 20v20 la plantilla repite algunos roles con builds distintas; puedes editar cada ranura por separado. Las plantillas incluyen también builds de cambiaformas (pantera y oso).</p>
       <p>El botón <strong>Plantillas Muspelmheim</strong> de la cabecera de cada equipo abre las plantillas y builds de <a className="inline-link" href="https://xescugc.github.io/albion-builds/" target="_blank" rel="noreferrer">Albion Builds · Muspelmheim</a> (la página de xescugc) directamente en la sala: puedes cargar una de las 19 composiciones completas en el equipo (se recortan a sus ranuras o se completan con la plantilla ZvZ si faltan) o elegir una ranura de destino y cargar una build individual en ella. Todas están adaptadas y validadas para T7.0.</p>
+      <p>El botón <strong>Cargar plantilla ZvZ</strong> restablece la plantilla integrada del equipo y el autopiloto queda activado por defecto en todas las ranuras con el perfil correspondiente a su rol; pulsa <strong>Perfiles</strong> para editar los perfiles de comportamiento y la pestaña <strong>Autopiloto</strong> de este manual para el detalle completo.</p>
       <h3>Biblioteca local: guardar y cargar</h3>
       <ul className="manual-ul">
         <li><strong>Equipos:</strong> en la sala de preparación pulsa «Guardar equipo» para guardar la composición de un lado con un nombre. «Equipos guardados» lista tus equipos y permite cargarlos en el lado activo (se recortan o completan si el formato tiene otro número de ranuras).</li>
@@ -216,6 +223,48 @@ function Builds() {
       </ul>
       <h3>Comparador A/B</h3>
       <p>En la sala de preparación (modos PvP) pulsa «Comparar A/B»: se enfrentan tus equipos Azul (A) y Rojo (B) controlados por la IA en 3, 5, 10 o 20 semillas deterministas, respetando el objetivo elegido, y se muestran victorias, medias ± desviación, DPS/HPS/DTPS, supervivencia, lanzamientos, significancia aproximada y exportación CSV/JSON. Los equipos no se modifican.</p>
+    </article>
+  );
+}
+
+function Autopiloto() {
+  return (
+    <article>
+      <h3>Autopiloto táctico por unidad</h3>
+      <p>Por defecto <strong>todas las unidades juegan en modo Auto</strong> con un perfil según su rol: tanque, sanador, DPS a distancia, DPS cuerpo a cuerpo o soporte. El autopiloto emite exactamente las mismas órdenes que un jugador (mover, atacar, atacar-mover, lanzar habilidades, mantener, postura y prioridad) usando solo información visible del mundo: es determinista, no hace trampas y queda grabado en replays, turnos y PvP online. La <strong>Batalla de ejemplo</strong> es la excepción: empieza en Manual para que la guía interactiva tenga sentido.</p>
+      <h3>Elegir Auto o Manual</h3>
+      <ul className="manual-ul">
+        <li><strong>En la sala</strong>: cada tarjeta de unidad tiene un botón <strong>Auto / Manual</strong> y un selector de perfil. El botón <strong>Desactivar autopiloto</strong> (o Activar autopiloto) cambia todas las ranuras del equipo a la vez.</li>
+        <li><strong>En batalla</strong>: en la ficha de unidad usa <strong>Control</strong> (Auto/Manual) y <strong>Perfil</strong>; se aplica a todas las unidades seleccionadas. El atajo <Key>G</Key> alterna la selección entre Manual y Auto. El roster, la tarjeta al pasar el ratón y la ficha muestran AUTO/MAN.</li>
+        <li><strong>Intervención manual</strong>: si una unidad está en Auto y le das una orden manual (mover, atacar, atacar-mover, habilidad, parar, mantener, postura o prioridad), pasa automáticamente a Manual para que el autopiloto no sobrescriba tu orden; el aviso indica «Control manual». Vuelve a Auto con el selector o <Key>G</Key>.</li>
+      </ul>
+      <h3>Perfiles integrados</h3>
+      <p>Se crean a partir del arma y la armadura de la unidad y se pueden cambiar por ranura:</p>
+      <ul className="manual-ul">
+        <li><strong>Tanque</strong>: vanguardia, prioriza sanadores enemigos, usa áreas si hay varios enemigos y aguanta con escudos/defensivas.</li>
+        <li><strong>Sanador</strong>: retaguardia, cura al aliado más débil o crítico, usa áreas y se retira si le atacan.</li>
+        <li><strong>DPS a distancia</strong>: retaguardia, enfoca objetivos con menos salud y retrocede (kitea) si un enemigo se acerca demasiado.</li>
+        <li><strong>DPS cuerpo a cuerpo</strong>: vanguardia agresiva, persigue objetivos prioritarios y encadena dash/CC.</li>
+        <li><strong>Soporte</strong>: escolta al grupo/sanadores, aplica buffs, escudos y control con áreas.</li>
+      </ul>
+      <h3>Perfiles personalizados y reglas avanzadas</h3>
+      <p>En la sala pulsa <strong>Perfiles</strong> para abrir el editor. Puedes seleccionar un perfil integrado (solo lectura) y <strong>Duplicarlo como personalizado</strong>, o crear uno nuevo con <strong>Nuevo</strong>. En un perfil personalizado configuras:</p>
+      <ul className="manual-ul">
+        <li><strong>Datos básicos</strong>: nombre, rol base, postura, prioridad de objetivo, posicionamiento (delante, detrás, mantener o escoltar), umbrales de poción, retirada, curación/curación crítica, mínimo de enemigos para AoE, porcentaje de kiteo, uso de habilidades, esquiva de telegraphs y qué ranuras (Q/W/E/D/R/F/1) puede usar.</li>
+        <li><strong>Reglas avanzadas</strong>: cada regla tiene una condición (vida propia, energía propia, vida del aliado más herido, tiempo de combate, enemigos en rango, aliados en rango, porcentaje de aliados/enemigos vivos o siempre) con operador y valor, y una o varias acciones que sobrescriben postura, prioridad, posicionamiento, uso de habilidades, esquiva, umbrales o AoE. Se evalúan en orden sobre el perfil base; solo las reglas activas que se cumplen se aplican. Ejemplos: «si mi vida &lt; 35 % → postura Mantener y retirada al 60 %», «si tiempo ≥ 30 s → prioridad Sanador», «si enemigos en rango 6 m ≥ 3 → mínimo AoE 3».</li>
+        <li>Los perfiles personalizados se guardan en este navegador y viajan con los equipos guardados y los replays; el perfil también se incluye como instantánea en las órdenes de cambio de comportamiento para que replays y online sean deterministas aunque el perfil se edite o elimine después.</li>
+      </ul>
+      <h3>Comportamiento en cada modo</h3>
+      <ul className="manual-ul">
+        <li><strong>Tiempo real local</strong>: tu equipo usa el autopiloto para las unidades Auto y el rival también (salvo el tutorial y los jefes, que usan su IA propia). Pausa, velocidad 2× e intervención manual siguen disponibles: puedes dejar que jueguen solas y tomar el control de una o varias cuando quieras.</li>
+        <li><strong>Por turnos</strong>: al finalizar el turno, las unidades Auto reciben una acción planificada según su perfil (sin consumir la acción de las unidades con una orden manual preparada); las manuales respetan lo que hayas preparado. Las órdenes de comportamiento no consumen la acción del turno.</li>
+        <li><strong>PvP online</strong>: cada cliente ejecuta el autopiloto de su propio lado y envía sus órdenes en la trama lockstep (tiempo real) o en el plan de turno; el rival recibe exactamente las mismas órdenes y los cambios de perfil/modo viajan como comandos.</li>
+        <li><strong>Replays</strong>: se guardan los comportamientos iniciales y todos los comandos de comportamiento; la reproducción no ejecuta autopiloto nuevo, solo reaplica las órdenes grabadas, por lo que el resultado es idéntico.</li>
+        <li><strong>Comparador A/B y simulaciones</strong>: el comparador usa el autopiloto táctico con los perfiles y modos Auto/Manual de ambos equipos; iniciar una batalla local con todo en Auto equivale a una simulación con intervención opcional.</li>
+      </ul>
+      <div className="manual-callout">
+        <strong>Consejo:</strong> para simular rápido, deja todo en Auto y usa pausa/2×; para probar una composición concreta, cambia el perfil de una unidad (por ejemplo, un tanque con regla de retirada al 40 % o un sanador con prioridad Sanador enemigo) y guarda el equipo: los perfiles se cargan con él.
+      </div>
     </article>
   );
 }

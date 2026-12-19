@@ -97,6 +97,26 @@ function validateTeam(mode, team) {
   return !!team && Array.isArray(team) && team.length === size && team.every(validateBuild);
 }
 
+/** Saneado ligero de la configuración de autopiloto (el motor del cliente vuelve a validarla). */
+function sanitizeBehaviors(raw, mode) {
+  const size = MODE_SIZES[mode] || 0;
+  if (!Array.isArray(raw)) return null;
+  const out = raw.slice(0, size).map((entry) => {
+    if (!entry || typeof entry !== 'object') return null;
+    const behaviorMode = entry.mode === 'manual' ? 'manual' : 'auto';
+    const profileId = typeof entry.profileId === 'string' && entry.profileId.trim() ? entry.profileId.trim().slice(0, 96) : 'ranged';
+    let profile = null;
+    if (entry.profile && typeof entry.profile === 'object') {
+      try {
+        const text = JSON.stringify(entry.profile);
+        if (text.length <= 16000) profile = JSON.parse(text);
+      } catch { /* perfil inválido: el cliente usará el integrado por rol */ }
+    }
+    return profile ? { mode: behaviorMode, profileId, profile } : { mode: behaviorMode, profileId };
+  });
+  return out.length ? out : null;
+}
+
 function publicRoom(room) {
   return {
     code: room.code,
@@ -170,12 +190,15 @@ function handleMessage(client, msg) {
     const mapId = MAP_IDS.has(msg.mapId) ? msg.mapId : 'highland-crossing';
     const code = makeCode();
     const rhythm = msg.rhythm === 'turns' ? 'turns' : 'realtime';
-    const room = { code, mode, mapId, rhythm, clients: [], teams: [null, null], ready: [false, false], started: false, seed: 0 };
+    const room = { code, mode, mapId, rhythm, clients: [], teams: [null, null], behaviors: [null, null], ready: [false, false], started: false, seed: 0 };
     client.side = 0;
     client.name = String(msg.name || 'Anfitrión').slice(0, 24);
     client.room = room;
     room.clients.push(client);
-    if (validateTeam(mode, msg.team)) room.teams[0] = msg.team;
+    if (validateTeam(mode, msg.team)) {
+      room.teams[0] = msg.team;
+      room.behaviors[0] = sanitizeBehaviors(msg.behaviors, mode);
+    }
     rooms.set(code, room);
     send(ws, { type: 'room', room: publicRoom(room), side: 0, code });
     return;
@@ -201,7 +224,10 @@ function handleMessage(client, msg) {
     client.room = room;
     room.clients.push(client);
     room.ready = [false, false];
-    if (validateTeam(room.mode, msg.team)) room.teams[1] = msg.team;
+    if (validateTeam(room.mode, msg.team)) {
+      room.teams[1] = msg.team;
+      room.behaviors[1] = sanitizeBehaviors(msg.behaviors, room.mode);
+    }
     send(ws, { type: 'room', room: publicRoom(room), side: 1, code });
     broadcastRoom(room, client);
     return;
@@ -215,6 +241,7 @@ function handleMessage(client, msg) {
     room.ready = [false, false];
     const size = MODE_SIZES[room.mode];
     room.teams = room.teams.map((t) => (t && t.length === size ? t : null));
+    room.behaviors = room.behaviors.map((b, i) => (Array.isArray(b) && room.teams[i] ? b.slice(0, size) : null));
     broadcastRoom(room);
     return;
   }
@@ -226,6 +253,7 @@ function handleMessage(client, msg) {
       return;
     }
     room.teams[client.side] = msg.team;
+    room.behaviors[client.side] = sanitizeBehaviors(msg.behaviors, room.mode);
     room.ready[client.side] = false;
     broadcastRoom(room);
     return;
@@ -255,7 +283,7 @@ function handleMessage(client, msg) {
       for (const c of room.clients) {
         send(c.ws, {
           type: 'start', seed: room.seed, mode: room.mode, mapId: room.mapId, rhythm: room.rhythm,
-          teams: room.teams, names, yourSide: c.side,
+          teams: room.teams, behaviors: room.behaviors, names, yourSide: c.side,
         });
       }
     } else {
@@ -268,7 +296,7 @@ function handleMessage(client, msg) {
     if (!room || !room.started) return;
     const turn = Number(msg.turn);
     if (!Number.isInteger(turn) || turn < 0 || turn > 100000) return;
-    const commands = Array.isArray(msg.commands) ? msg.commands.slice(0, 200) : [];
+    const commands = Array.isArray(msg.commands) ? msg.commands.slice(0, 400) : [];
     for (const c of room.clients) {
       if (c === client) continue;
       send(c.ws, { type: 'frame', turn, commands, from: client.side });

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Copy, Crown, Flag, LogOut, Save, Swords, Users } from 'lucide-react';
 import { MAPS } from '../engine/maps';
 import { MODE_SIZES, presetTeam, type GameMode } from '../engine/presets';
-import type { Build, GameRhythm } from '../engine/types';
+import type { Build, GameRhythm, UnitBehaviorConfig } from '../engine/types';
 import type { NetClient, RoomState } from '../net/client';
 import type { TeamId } from '../engine/types';
+import { alignSlotBehaviors, defaultSlotBehavior, defaultSlotBehaviors } from '../engine/behavior';
 import { BuildEditor } from './BuildEditor';
 import { TeamBuilder } from './TeamBuilder';
 import { defaultAbilities } from '../engine/builds';
@@ -34,7 +35,8 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
   const [rhythm, setRhythm] = useState<GameRhythm>(initialRhythm);
   const [joinCode, setJoinCode] = useState('');
   const [view, setView] = useState<'home' | 'room'>('home');
-  const [ownTeam, setOwnTeam] = useState<Build[]>(() => presetTeam(initialMode, 'a'));
+  const [ownTeam, setOwnTeam] = useState<Build[]>(() => presetTeam(initialMode, side === 0 ? 'a' : 'b'));
+  const [ownBehaviors, setOwnBehaviors] = useState<UnitBehaviorConfig[]>(() => defaultSlotBehaviors(presetTeam(initialMode, side === 0 ? 'a' : 'b')));
   const [ownDirty, setOwnDirty] = useState(true);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
@@ -53,7 +55,9 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
 
   useEffect(() => {
     if (!room) return;
-    setOwnTeam(presetTeam(room.mode, side === 0 ? 'a' : 'b'));
+    const team = presetTeam(room.mode, side === 0 ? 'a' : 'b');
+    setOwnTeam(team);
+    setOwnBehaviors(defaultSlotBehaviors(team));
     setOwnDirty(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.mode, side]);
@@ -82,7 +86,8 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
     if (!name.trim()) { setLocalNotice('Escribe un nombre.'); return; }
     try { await client.connect(); } catch (err) { setLocalNotice(String((err as Error).message)); return; }
     const team = ownTeam.length === count ? ownTeam : presetTeam(mode, 'a');
-    client.createRoom(mode, mapId, name.trim(), team, rhythm);
+    const behaviors = ownTeam.length === count ? ownBehaviors : defaultSlotBehaviors(team);
+    client.createRoom(mode, mapId, name.trim(), team, rhythm, behaviors);
     setOwnDirty(false);
     setBusy(true);
   };
@@ -92,13 +97,14 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
     if (!name.trim()) { setLocalNotice('Escribe un nombre.'); return; }
     if (joinCode.trim().length < 4) { setLocalNotice('Introduce un código de sala de 4 caracteres.'); return; }
     try { await client.connect(); } catch (err) { setLocalNotice(String((err as Error).message)); return; }
-    client.joinRoom(joinCode, name.trim(), presetTeam(initialMode, 'b'));
+    const joinTeam = presetTeam(initialMode, 'b');
+    client.joinRoom(joinCode, name.trim(), joinTeam, defaultSlotBehaviors(joinTeam));
     setOwnDirty(true);
     setBusy(true);
   };
 
   const saveTeam = () => {
-    client.setTeam(ownTeam);
+    client.setTeam(ownTeam, ownBehaviors);
     setOwnDirty(false);
     setLocalNotice(null);
   };
@@ -247,7 +253,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
 
           <div className="panel room-actions">
             <h3>Tu equipo <span className="muted small">{count} unidades · T7</span></h3>
-            <p className="muted small">Puedes usar la plantilla ZvZ o editar cada build. Guarda el equipo en la sala y pulsa Listo cuando hayas terminado.</p>
+            <p className="muted small">Puedes usar la plantilla ZvZ o editar cada build. El autopiloto viene activado por defecto en todas las ranuras (puedes pasar cualquiera a Manual o cambiar su perfil). Guarda el equipo en la sala y pulsa Listo cuando hayas terminado.</p>
             <div className="draft-status">
               <span className={meSaved ? 'ok' : 'pending'}>{meSaved ? '● Equipo guardado en la sala' : '○ Cambios sin guardar'}</span>
               <span className="muted small">Rival: {room.joined < 2 ? 'esperando…' : opponentSaved ? (room.ready[opponentSide] ? 'listo ✓' : 'equipo guardado') : 'eligiendo equipo'}</span>
@@ -265,12 +271,14 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
           <TeamBuilder
             mode={activeMode}
             teams={[ownTeam, []]}
+            behaviors={[ownBehaviors, []]}
             sideLabels={[teamLabels[0], 'Rival']}
             editableSides={[true, false]}
             activeSide={0}
             onActiveSide={() => {}}
             onEditBuild={(_s, idx) => setEditIndex(idx)}
             onSetTeam={(_s, builds) => { setOwnTeam(builds); setOwnDirty(true); }}
+            onSetBehaviors={(_s, list) => { setOwnBehaviors(list); setOwnDirty(true); }}
           />
         </section>
       </main>
@@ -280,7 +288,18 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
           title={'Editar build · ranura ' + (editIndex + 1)}
           onClose={() => setEditIndex(null)}
           onChange={(next) => {
+            const oldBuild = ownTeam[editIndex];
             setOwnTeam((prev) => prev.map((b, i) => (i === editIndex ? next : b)));
+            setOwnBehaviors((prev) => {
+              const list = alignSlotBehaviors(ownTeam, prev);
+              const cfg = list[editIndex] ?? defaultSlotBehavior(oldBuild);
+              const oldDefault = defaultSlotBehavior(oldBuild).profileId;
+              const newDefault = defaultSlotBehavior(next);
+              if (cfg.profileId === oldDefault && newDefault.profileId !== oldDefault) {
+                list[editIndex] = { ...newDefault, mode: cfg.mode };
+              }
+              return list;
+            });
             setOwnDirty(true);
             setEditIndex(null);
           }}

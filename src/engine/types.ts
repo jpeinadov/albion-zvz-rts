@@ -10,6 +10,76 @@ export type AbilityKey = 'q' | 'w' | 'e' | 'head' | 'armor' | 'shoes' | 'potion'
 export type OrderType = 'idle' | 'move' | 'attack' | 'attackMove' | 'cast' | 'hold';
 export type Stance = 'aggressive' | 'defensive' | 'hold';
 export type TargetPriority = 'nearest' | 'lowestHp' | 'healer' | 'boss';
+/** Control de una unidad: autopiloto táctico o control manual del jugador. */
+export type BehaviorMode = 'auto' | 'manual';
+export type BehaviorRole = 'tank' | 'healer' | 'ranged' | 'melee' | 'support';
+export type BehaviorPositioning = 'front' | 'back' | 'hold' | 'escort';
+export type BehaviorMetric = 'always' | 'selfHpPct' | 'selfEnergyPct' | 'lowestAllyHpPct' | 'timeSec' | 'enemiesInRange' | 'alliesInRange' | 'alliesAlivePct' | 'enemiesAlivePct';
+export type BehaviorOp = '<' | '<=' | '>' | '>=' | '==';
+
+export interface BehaviorCondition {
+  metric: BehaviorMetric;
+  op: BehaviorOp;
+  value: number;
+  /** Radio en metros para contar unidades (enemiesInRange / alliesInRange). */
+  range?: number;
+}
+
+/** Cambios que aplica una regla avanzada cuando se cumple su condición. */
+export interface BehaviorRuleAction {
+  stance?: Stance;
+  priority?: TargetPriority;
+  positioning?: BehaviorPositioning;
+  useAbilities?: boolean;
+  dodgeTelegraphs?: boolean;
+  retreatHpPct?: number;
+  potionHpPct?: number;
+  healThresholdPct?: number;
+  minEnemiesForAoe?: number;
+  kiteRangePct?: number;
+}
+
+export interface BehaviorRule {
+  id: string;
+  label: string;
+  enabled: boolean;
+  condition: BehaviorCondition;
+  action: BehaviorRuleAction;
+}
+
+/** Perfil completo de comportamiento táctico de una unidad (integrado o personalizado). */
+export interface BehaviorProfile {
+  id: string;
+  name: string;
+  description?: string;
+  builtin?: boolean;
+  role: BehaviorRole;
+  stance: Stance;
+  priority: TargetPriority;
+  positioning: BehaviorPositioning;
+  useAbilities: boolean;
+  abilityKeys: Record<AbilityKey, boolean>;
+  minEnemiesForAoe: number;
+  /** Porcentaje del alcance de ataque por debajo del cual un DPS/soporte retrocede (0 desactiva). */
+  kiteRangePct: number;
+  /** Porcentaje de vida por debajo del cual se retira hacia el grupo (0 desactiva). */
+  retreatHpPct: number;
+  /** Porcentaje de vida por debajo del cual bebe poción (0 desactiva). */
+  potionHpPct: number;
+  /** Porcentaje de vida de un aliado por debajo del cual lanza curas/escudos (0 desactiva). */
+  healThresholdPct: number;
+  healCriticalPct: number;
+  dodgeTelegraphs: boolean;
+  rules: BehaviorRule[];
+}
+
+/** Configuración de comportamiento asignada a una ranura de unidad. */
+export interface UnitBehaviorConfig {
+  mode: BehaviorMode;
+  profileId: string;
+  /** Instantánea del perfil (incluida para perfiles personalizados y determinismo de replays). */
+  profile?: BehaviorProfile;
+}
 export type SfxKind = 'hit' | 'heal' | 'shield' | 'telegraph' | 'death' | 'finish' | 'cast_fire' | 'cast_frost' | 'cast_holy' | 'cast_nature' | 'cast_arcane' | 'cast_curse' | 'cast_physical';
 export interface SfxCue { id: number; kind: SfxKind; team?: TeamId; power?: number; }
 export type GameStatus = 'running' | 'finished';
@@ -381,6 +451,14 @@ export interface UnitState {
   bossPhase?: number;
   /** Nombre legible de la fase activa del jefe. */
   bossPhaseName?: string;
+  /** Modo de control actual: autopiloto o manual. */
+  behaviorMode: BehaviorMode;
+  /** Identificador del perfil de comportamiento activo. */
+  behaviorProfileId: string;
+  /** Nombre legible del perfil activo. */
+  behaviorProfileName: string;
+  /** Instantánea del perfil activo (reglas incluidas) usada por el autopiloto. */
+  behaviorProfile?: BehaviorProfile;
   /** Ruta de navegación calculada (waypoints) hacia el destino actual. */
   navPath?: Vec2[] | null;
   /** Destino para el que se calculó navPath. */
@@ -443,7 +521,7 @@ export interface Command {
   /** tick simulación al que pertenece la orden (para bloqueo determinista) */
   tick: number;
   player: TeamId;
-  type: 'move' | 'attack' | 'attackMove' | 'cast' | 'stop' | 'hold' | 'select' | 'stance' | 'priority';
+  type: 'move' | 'attack' | 'attackMove' | 'cast' | 'stop' | 'hold' | 'select' | 'stance' | 'priority' | 'behavior';
   unitIds: string[];
   pos?: Vec2;
   targetUnitId?: string;
@@ -454,6 +532,11 @@ export interface Command {
   stance?: Stance;
   /** Cambio de prioridad de objetivo (orden persistente). */
   priority?: TargetPriority;
+  /** Cambio de control Auto/Manual (orden persistente, no consume la acción del turno). */
+  behaviorMode?: BehaviorMode;
+  /** Cambio de perfil de comportamiento (puede incluir la instantánea del perfil). */
+  behaviorProfileId?: string;
+  behaviorProfile?: BehaviorProfile;
 }
 
 export interface ProjectileVisual {
@@ -575,7 +658,7 @@ export interface TimelineEvent {
   id: number;
   t: number;
   tick: number;
-  kind: 'kill' | 'cast' | 'bossPhase' | 'objective';
+  kind: 'kill' | 'cast' | 'bossPhase' | 'objective' | 'behavior';
   team?: TeamId;
   unitId?: string;
   spellId?: string;

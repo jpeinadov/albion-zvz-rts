@@ -92,7 +92,7 @@ await sleep(250);
 console.log('OK biblioteca de equipos:', teamRows[0].slice(0, 70));
 
 // Guardar/cargar build desde el editor.
-await page.evaluate(() => document.querySelector('.roster-card button')?.click());
+await page.evaluate(() => [...document.querySelectorAll('.roster-card button')].find((b) => b.textContent?.includes('Editar build'))?.click());
 await page.waitForSelector('.build-editor', { timeout: 5000 });
 assert(await clickButton('Guardar build'), 'abrir guardar build');
 await page.waitForSelector('.small-modal input');
@@ -173,6 +173,64 @@ await sleep(200);
 assert((await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '))).includes('Plantilla ZvZ cargada en Equipo Azul'), 'plantilla ZvZ restaurada con aviso');
 console.log('OK plantillas en sala:', presetNotice.slice(0, 60), '·', compNotice.slice(0, 80), '·', slotNotice.slice(0, 70));
 
+// Autopiloto táctico: Auto por defecto, cambio Manual/Auto, editor de perfiles con reglas y guardado con el equipo.
+const autoBtns = await page.$$eval('.team-panel.blue .behavior-mode-btn', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+assert(autoBtns.length === 5 && autoBtns.every((t) => t.includes('Auto')), 'autopiloto activado por defecto en las 5 ranuras: ' + autoBtns.join(', '));
+const profileSelects = await page.$$eval('.team-panel.blue .roster-behavior-select', (els) => els.map((e) => ({ value: e.value, options: e.options.length })));
+assert(profileSelects.length === 5 && profileSelects.every((s) => s.options >= 5 && s.value), 'selectores de perfil por ranura en la sala');
+await page.evaluate(() => document.querySelector('.team-panel.blue .roster-card:nth-child(1) .behavior-mode-btn')?.click());
+await sleep(180);
+assert((await page.$eval('.team-panel.blue .roster-card:nth-child(1) .behavior-mode-btn', (e) => e.textContent)).includes('Manual'), 'ranura 1 pasa a Manual');
+assert((await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '))).includes('control manual'), 'aviso de paso a control manual');
+await page.evaluate(() => document.querySelector('.team-panel.blue .behavior-profiles-open')?.click());
+await page.waitForSelector('.behavior-modal', { timeout: 5000 });
+assert((await page.$$('.behavior-profile-item')).length >= 5, 'perfiles integrados en el editor');
+assert((await page.$eval('.behavior-modal', (e) => e.textContent)).includes('Reglas avanzadas'), 'sección de reglas avanzadas visible');
+await page.evaluate(() => [...document.querySelectorAll('.behavior-editor-top button')].find((b) => b.textContent?.includes('Duplicar'))?.click());
+await sleep(150);
+await page.evaluate(() => {
+  const i = document.querySelector('.behavior-fields input[aria-label="Nombre del perfil"]');
+  if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Perfil E2E'); i.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+await page.evaluate(() => document.querySelector('.behavior-rule-add')?.click());
+await sleep(150);
+assert((await page.$$('.behavior-rule')).length >= 1, 'regla avanzada añadida al perfil personalizado');
+await page.evaluate(() => {
+  const label = document.querySelector('.behavior-rule-label');
+  if (label) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(label, 'Pánico al 40%'); label.dispatchEvent(new Event('input', { bubbles: true })); }
+  const val = document.querySelector('.behavior-rule input[aria-label="Valor de la regla 1"]');
+  if (val) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(val, '40'); val.dispatchEvent(new Event('input', { bubbles: true })); }
+});
+await page.evaluate(() => document.querySelector('.behavior-save')?.click());
+await page.waitForSelector('.behavior-modal .notice.ok', { timeout: 3000 });
+const profileNotice = await page.$eval('.behavior-modal .notice.ok', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(profileNotice.includes('Perfil E2E') && profileNotice.includes('guardado'), 'perfil personalizado guardado: ' + profileNotice);
+await page.screenshot({ path: '/tmp/zvz-feat-behavior-editor.png' });
+await page.evaluate(() => [...document.querySelectorAll('.behavior-modal .modal-footer button')].find((b) => b.textContent?.includes('Cerrar'))?.click());
+await sleep(250);
+const customOpt = await page.$$eval('.team-panel.blue .roster-card:nth-child(2) .roster-behavior-select option', (els) => els.find((o) => o.textContent?.includes('Perfil E2E'))?.value || '');
+assert(customOpt.startsWith('custom:'), 'perfil personalizado disponible en los selectores de la sala');
+await page.select('.team-panel.blue .roster-card:nth-child(2) .roster-behavior-select', customOpt);
+await sleep(180);
+assert((await page.$eval('.team-panel.blue .roster-card:nth-child(2) .roster-behavior-select', (e) => e.value)) === customOpt, 'perfil personalizado asignado a la ranura 2');
+assert((await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '))).includes('Perfil E2E'), 'aviso de perfil asignado');
+// Guardar equipo con sus comportamientos y comprobar que se persisten (incluido perfil personalizado y modo Manual).
+assert(await clickButton('Guardar equipo'), 'abrir guardar equipo con comportamientos');
+await page.waitForSelector('.small-modal input');
+await page.evaluate(() => { const i = document.querySelector('.small-modal input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'ZvZ Auto E2E'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.evaluate(() => [...document.querySelectorAll('.small-modal .modal-footer button')].find((b) => b.textContent?.includes('Guardar'))?.click());
+await sleep(250);
+const savedAutoTeam = await page.evaluate(() => JSON.parse(localStorage.getItem('albion-zvz-teams-v1') || '[]').find((t) => t.name === 'ZvZ Auto E2E'));
+assert(savedAutoTeam && savedAutoTeam.behaviors?.length === 5, 'comportamientos guardados junto al equipo');
+assert(savedAutoTeam.behaviors[0].mode === 'manual', 'modo Manual persistido en el equipo');
+assert(savedAutoTeam.behaviors[1].profile?.name === 'Perfil E2E' && savedAutoTeam.behaviors[1].profile?.rules?.length === 1, 'perfil personalizado y regla persistidos en el equipo');
+// Volver a la plantilla por defecto (autopiloto Auto) para el resto de pruebas.
+await page.evaluate(() => document.querySelector('.team-panel.blue .team-head-actions button')?.click());
+await sleep(200);
+const restoredAuto = await page.$$eval('.team-panel.blue .behavior-mode-btn', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+assert(restoredAuto.every((t) => t.includes('Auto')), 'plantilla ZvZ restaura Auto en todas las ranuras');
+console.log('OK autopiloto en sala:', autoBtns.length, 'ranuras Auto ·', profileNotice.slice(0, 55), '· perfil aplicado:', customOpt.slice(0, 18) + '…');
+
 // Comparador A/B (3 semillas).
 assert(await clickButton('Comparar A/B'), 'abrir comparador');
 await page.waitForSelector('.compare-modal');
@@ -183,6 +241,7 @@ const compareText = await page.$eval('.compare-body', (e) => e.textContent.repla
 assert(/\d+ %/.test(compareText) && compareText.includes('Daño infligido'), 'resultado del comparador');
 assert(compareText.includes('±') && compareText.includes('DPS (daño / s)') && compareText.includes('DTPS (recibido / s)'), 'medias ± desviación y DPS/HPS/DTPS en el comparador');
 assert(compareText.includes('Significancia aproximada') && compareText.includes('Partidas decisivas'), 'bloque de significancia estadística');
+assert((await page.$eval('.compare-modal', (e) => e.textContent.replace(/\s+/g, ' '))).includes('autopiloto táctico'), 'el comparador usa el autopiloto configurado en la sala');
 assert(compareText.includes('Exportar CSV') && compareText.includes('Exportar informe JSON'), 'exportaciones del informe A/B');
 assert((await page.$$('.compare-stats-table tbody tr')).length >= 10, 'tabla estadística ampliada del comparador');
 await page.evaluate(() => [...document.querySelectorAll('.compare-export button')].find((b) => b.textContent?.includes('Exportar CSV'))?.click());
@@ -208,12 +267,34 @@ assert((await page.$('.battle-minimap')) !== null, 'minimapa visible');
 // Controles tácticos (postura/prioridad) y sonido procedural.
 assert((await page.$('.tactic-controls select[aria-label="Postura de combate"]')) !== null, 'selector de postura visible');
 assert((await page.$('.sfx-controls button')) !== null, 'control de sonido visible');
+assert((await page.$('.behavior-controls select[aria-label="Modo de control"]')) !== null, 'selector de control Auto/Manual visible');
+assert((await page.$eval('.behavior-controls select[aria-label="Modo de control"]', (e) => e.value)) === 'auto', 'autopiloto Auto por defecto en batalla');
+assert((await page.$eval('.behavior-pill', (e) => e.textContent)).includes('AUTO'), 'indicador AUTO en la ficha de unidad');
 await page.select('.tactic-controls select[aria-label="Postura de combate"]', 'aggressive');
 await sleep(120);
 assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Postura'), 'aviso de cambio de postura');
+assert((await page.$eval('.behavior-controls select[aria-label="Modo de control"]', (e) => e.value)) === 'manual', 'una orden manual pasa la unidad a Manual');
 await page.select('.tactic-controls select[aria-label="Prioridad de objetivo"]', 'healer');
 await sleep(120);
 assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Prioridad'), 'aviso de cambio de prioridad');
+// Volver a Auto, cambiar perfil en caliente y alternar con G.
+await page.select('.behavior-controls select[aria-label="Modo de control"]', 'auto');
+await sleep(150);
+assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Auto'), 'aviso de vuelta a Auto');
+assert((await page.$eval('.behavior-controls select[aria-label="Modo de control"]', (e) => e.value)) === 'auto', 'unidad en Auto tras el cambio');
+const battleProfileOpts = await page.$$eval('.behavior-controls select[aria-label="Perfil de comportamiento"] option', (els) => els.map((e) => ({ value: e.value, text: e.textContent || '' })));
+const battleCustom = battleProfileOpts.find((o) => o.text.includes('Perfil E2E'));
+assert(battleCustom, 'perfil personalizado disponible en batalla');
+await page.select('.behavior-controls select[aria-label="Perfil de comportamiento"]', battleCustom.value);
+await sleep(150);
+assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Perfil: Perfil E2E'), 'aviso de cambio de perfil en caliente');
+assert((await page.$eval('.behavior-pill', (e) => e.textContent)).includes('Perfil E2E'), 'ficha actualizada con el perfil en caliente');
+await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true })));
+await sleep(150);
+assert((await page.$eval('.behavior-controls select[aria-label="Modo de control"]', (e) => e.value)) === 'manual', 'G alterna a Manual');
+await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', key: 'g', bubbles: true })));
+await sleep(150);
+assert((await page.$eval('.behavior-controls select[aria-label="Modo de control"]', (e) => e.value)) === 'auto', 'G devuelve a Auto');
 // Cola de órdenes con Mayús: dos clics derechos encadenados dejan una orden en cola.
 const qrect = await page.$eval('canvas.battle-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.45 }; });
 await page.keyboard.down('Shift');
@@ -224,6 +305,17 @@ await page.keyboard.up('Shift');
 await sleep(180);
 assert((await page.$eval('.order-toast', (e) => e.textContent)).includes('Encolar'), 'aviso de orden encolada');
 assert((await page.$('.status-pill.queue')) !== null, 'indicador de cola en la ficha de unidad');
+// Feedback de orden: clic derecho en el campo -> toast.
+const rect = await page.$eval('canvas.battle-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width * 0.44, y: r.top + r.height * 0.6 }; });
+await page.mouse.click(rect.x, rect.y, { button: 'right' });
+await sleep(150);
+const toast = await page.$eval('.order-toast', (e) => e.textContent).catch(() => '');
+assert(toast.length > 0, 'toast de feedback de orden visible');
+console.log('OK feedback de órdenes:', toast);
+// Pausar la simulación para completar las comprobaciones de interfaz sin que el jefe elimine a la unidad.
+await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('Pausa'))?.click());
+await sleep(150);
+assert((await page.$('.pause-overlay')) !== null, 'batalla en pausa para las comprobaciones de UI');
 // Filtros del resumen (Mi equipo) y persistencia de preferencias.
 await page.evaluate(() => [...document.querySelectorAll('.sum-filter button')].find((b) => b.textContent?.includes('Mi equipo'))?.click());
 await sleep(150);
@@ -238,6 +330,7 @@ assert(polyBefore !== polyAfter, 'las flechas desplazan la cámara');
 await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
 await sleep(200);
 assert((await page.$$('.roster-row.boss')).length === 1, 'fila de jefe en el roster');
+assert((await page.$$('.roster-row .rr-behavior')).length >= 1, 'indicador AUTO/MAN en el roster');
 const matchTitle = await page.$eval('.bt-match strong', (e) => e.textContent);
 assert(matchTitle.includes('1 vs Jefe') && matchTitle.includes('Azaryon'), 'título del encuentro: ' + matchTitle);
 // Iconos de habilidad servidos desde la API oficial de render de Albion.
@@ -253,15 +346,7 @@ const chipText = await page.$eval('.group-chip', (e) => e.textContent.replace(/\
 assert(chipText.includes('1'), 'chip de grupo con ranura 1');
 await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', shiftKey: true, bubbles: true })));
 await sleep(200);
-// Feedback de orden: clic derecho en el campo -> toast.
-const rect = await page.$eval('canvas.battle-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width * 0.44, y: r.top + r.height * 0.6 }; });
-await page.mouse.click(rect.x, rect.y, { button: 'right' });
-await sleep(150);
-const toast = await page.$eval('.order-toast', (e) => e.textContent).catch(() => '');
-assert(toast.length > 0, 'toast de feedback de orden visible');
-console.log('OK feedback de órdenes:', toast);
 await page.screenshot({ path: '/tmp/zvz-feat-boss-battle.png' });
-await sleep(1200);
 await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
 await page.waitForSelector('.lobby-screen', { timeout: 10000 });
 

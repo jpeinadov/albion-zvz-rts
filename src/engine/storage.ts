@@ -1,6 +1,7 @@
 import { MAPS } from './maps';
+import { sanitizeBehaviorConfigs, sanitizeBehaviorProfile, validateBehaviorProfile } from './behavior';
 import { validateBuild } from './builds';
-import type { BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind } from './types';
+import type { BehaviorProfile, BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind, UnitBehaviorConfig } from './types';
 
 /**
  * Persistencia local (localStorage) y validación de equipos, builds y replays.
@@ -11,6 +12,7 @@ import type { BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind
 export const TEAM_STORAGE_KEY = 'albion-zvz-teams-v1';
 export const BUILD_STORAGE_KEY = 'albion-zvz-builds-v1';
 export const REPLAY_STORAGE_KEY = 'albion-zvz-replays-v1';
+export const BEHAVIOR_STORAGE_KEY = 'albion-zvz-behaviors-v1';
 
 export interface SavedTeam {
   id: string;
@@ -18,6 +20,7 @@ export interface SavedTeam {
   mode: string;
   savedAt: number;
   builds: Build[];
+  behaviors?: UnitBehaviorConfig[];
 }
 
 export interface SavedBuild {
@@ -38,6 +41,8 @@ export interface ReplaySetup {
   /** Regla de victoria de la partida (si se omite, eliminación). */
   objective?: ObjectiveKind;
   objectiveTarget?: number;
+  /** Comportamiento inicial por ranura de cada equipo (perfiles y modo Auto/Manual). */
+  behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] };
   rhythm: GameRhythm;
   matchLabel?: string;
   opponentLabel?: string;
@@ -114,19 +119,25 @@ function sanitizeBuilds(raw: unknown): Build[] | null {
 export function loadSavedTeams(): SavedTeam[] {
   return readList<SavedTeam>(TEAM_STORAGE_KEY)
     .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string' && Array.isArray(t.builds))
-    .map((t) => ({ ...t, builds: t.builds.filter(isValidBuild).map(cloneBuildSafe) }))
+    .map((t) => {
+      const builds = t.builds.filter(isValidBuild).map(cloneBuildSafe);
+      const behaviors = sanitizeBehaviorConfigs(t.behaviors, builds);
+      return { ...t, builds, ...(behaviors ? { behaviors } : {}) };
+    })
     .filter((t) => t.builds.length > 0)
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
-export function saveTeamToLibrary(name: string, mode: string, builds: Build[]): SavedTeam | null {
+export function saveTeamToLibrary(name: string, mode: string, builds: Build[], behaviors?: UnitBehaviorConfig[]): SavedTeam | null {
   const clean = sanitizeBuilds(builds);
   if (!clean) return null;
   const teams = loadSavedTeams();
+  const cleanBehaviors = behaviors ? sanitizeBehaviorConfigs(behaviors, clean) : undefined;
   const entry: SavedTeam = {
     id: 'team_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     name: name.trim().slice(0, 48) || 'Equipo sin nombre',
     mode, savedAt: Date.now(), builds: clean.map((b) => ({ ...b, id: undefined })),
+    ...(cleanBehaviors ? { behaviors: cleanBehaviors } : {}),
   };
   const next = [entry, ...teams.filter((t) => t.name.toLowerCase() !== entry.name.toLowerCase())].slice(0, 24);
   return writeList(TEAM_STORAGE_KEY, next) ? entry : null;
@@ -171,6 +182,33 @@ export function saveBuildToLibrary(name: string, build: Build): SavedBuild | nul
 
 export function deleteSavedBuild(id: string): void {
   writeList(BUILD_STORAGE_KEY, loadSavedBuilds().filter((b) => b.id !== id));
+}
+
+// ── Perfiles de comportamiento ───────────────────────────────────────────────
+export function loadCustomBehaviors(): BehaviorProfile[] {
+  return readList<any>(BEHAVIOR_STORAGE_KEY)
+    .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.startsWith('custom:'))
+    .map((p) => {
+      const clean = sanitizeBehaviorProfile(p, p.id);
+      clean.id = p.id;
+      clean.builtin = false;
+      return clean;
+    })
+    .slice(0, 60);
+}
+
+export function saveCustomBehavior(profile: BehaviorProfile): BehaviorProfile | null {
+  const clean = sanitizeBehaviorProfile(profile, profile.id);
+  clean.builtin = false;
+  if (!clean.id.startsWith('custom:')) clean.id = 'custom:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  if (validateBehaviorProfile(clean).length) return null;
+  const list = loadCustomBehaviors().filter((p) => p.id !== clean.id);
+  const next = [clean, ...list].slice(0, 60);
+  return writeList(BEHAVIOR_STORAGE_KEY, next) ? clean : null;
+}
+
+export function deleteCustomBehavior(id: string): void {
+  writeList(BEHAVIOR_STORAGE_KEY, loadCustomBehaviors().filter((p) => p.id !== id));
 }
 
 // ── Replays ──────────────────────────────────────────────────────────────────
@@ -221,6 +259,8 @@ export function parseReplayJson(text: string): SavedReplay {
   const commands: Command[] = Array.isArray(candidate.commands)
     ? candidate.commands.filter((c: any) => c && typeof c.tick === 'number' && (c.player === 0 || c.player === 1) && Array.isArray(c.unitIds) && typeof c.type === 'string').map((c: any) => ({ ...c }))
     : [];
+  const behaviorsA = s?.behaviors && typeof s.behaviors === 'object' ? sanitizeBehaviorConfigs(s.behaviors.a, a) : undefined;
+  const behaviorsB = s?.behaviors && typeof s.behaviors === 'object' ? sanitizeBehaviorConfigs(s.behaviors.b, b) : undefined;
   return {
     id: typeof raw.id === 'string' ? raw.id : 'rep_' + Date.now().toString(36),
     name: typeof raw.name === 'string' ? raw.name.slice(0, 64) : 'Replay importado',
@@ -231,6 +271,7 @@ export function parseReplayJson(text: string): SavedReplay {
       mobs: s.mobs && typeof s.mobs === 'object' ? s.mobs : undefined,
       telegraph: s.telegraph && typeof s.telegraph === 'object' && Array.isArray(s.telegraph.teams) ? { teams: s.telegraph.teams.filter((t: any) => t === 0 || t === 1), minDelay: Math.max(0, Math.min(5, Number(s.telegraph.minDelay) || 1)) } : undefined,
       ...(objective !== 'elimination' ? { objective, objectiveTarget } : {}),
+      ...(behaviorsA || behaviorsB ? { behaviors: { ...(behaviorsA ? { a: behaviorsA } : {}), ...(behaviorsB ? { b: behaviorsB } : {}) } } : {}),
       matchLabel: typeof s.matchLabel === 'string' ? s.matchLabel : undefined,
       opponentLabel: typeof s.opponentLabel === 'string' ? s.opponentLabel : undefined,
     },

@@ -1,5 +1,8 @@
 import { items, rules, spells } from '../data';
 import { Rng } from './rng';
+import {
+  alignSlotBehaviors, cloneBehaviorProfile, getBuiltinBehaviorProfile, resolveUnitBehaviorConfig, sanitizeBehaviorProfile,
+} from './behavior';
 import { bossPhaseSteps } from './bosses';
 import { getMap, MAPS, pointZonesFor, freeRelicSpawn, type BattleMap, type MapObstacle } from './maps';
 import {
@@ -10,7 +13,7 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitBehaviorConfig, UnitState, Vec2 } from './types';
 import { findPath, segmentClear } from './navigation';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
@@ -40,6 +43,8 @@ export interface WorldSetup {
   objective?: ObjectiveKind;
   /** Puntuación objetivo para ganar (puntos o reliquias entregadas). */
   objectiveTarget?: number;
+  /** Comportamiento por ranura de cada equipo (si se omite, todas las unidades usan Auto con su perfil de rol). */
+  behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] };
   /**
    * Zonas de aviso (telegráfico) para habilidades de área de los equipos indicados:
    * marcan la zona de efecto/daño y retrasan su resolución para poder reaccionar.
@@ -152,7 +157,7 @@ export class World {
   /** true mientras se resuelven los ticks de un turno WEGO. */
   inTurnResolution = false;
   /** Configuración inicial (para guardar y reproducir replays deterministas). */
-  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number };
+  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number; behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } };
   /** Órdenes aplicadas durante la partida, en orden (incluye IA). */
   recordedCommands: Command[] = [];
   /** Señales de audio procedural (solo visual/UI; no afectan a la simulación). */
@@ -187,12 +192,17 @@ export class World {
     const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
     this.telegraphTeams = new Set(setup.telegraph?.teams ?? []);
     this.telegraphMinDelay = Math.max(0, setup.telegraph?.minDelay ?? 1.0);
+    const resolvedBehaviors = {
+      a: alignSlotBehaviors(setup.teams.a, setup.behaviors?.a),
+      b: alignSlotBehaviors(setup.teams.b, setup.behaviors?.b),
+    };
     this.initialSetup = {
       mode: setup.mode, mapId: this.map.id, seed, maxDuration: this.maxDuration,
       teams: { a: clone(setup.teams.a), b: clone(setup.teams.b) },
       mobs: setup.mobs ? clone(setup.mobs) : undefined,
       telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
       ...(this.objective !== 'elimination' ? { objective: this.objective, objectiveTarget: this.objectiveTarget } : {}),
+      behaviors: clone(resolvedBehaviors),
     };
     // Rejilla de calor de daño recibido (celdas de 1 m).
     this.heatCols = Math.max(1, Math.ceil(this.map.width));
@@ -216,9 +226,10 @@ export class World {
       const mobs = (t === 0 ? setup.mobs?.a : setup.mobs?.b) ?? [];
       if (builds.length) {
         const out = this.spawnPositions(t, builds.length);
+        const sideBehaviors = t === 0 ? resolvedBehaviors.a : resolvedBehaviors.b;
         builds.forEach((build, i) => {
           const id = (t === 0 ? 'A' : 'B') + (i + 1);
-          const unit = this.createUnit(id, t, i, build, out[i]);
+          const unit = this.createUnit(id, t, i, build, out[i], sideBehaviors[i]);
           this.units.push(unit);
           this.unitById.set(id, unit);
           this.built.set(id, computeBuildStats(build));
@@ -261,7 +272,7 @@ export class World {
     return out;
   }
 
-  private createUnit(id: string, team: TeamId, index: number, build: Build, pos: Vec2): UnitState {
+  private createUnit(id: string, team: TeamId, index: number, build: Build, pos: Vec2, behaviorConfig?: UnitBehaviorConfig): UnitState {
     const load = computeBuildStats(build);
     const abilities = {} as Record<AbilityKey, EquippedAbility>;
     const keys: AbilityKey[] = ['q', 'w', 'e', 'head', 'armor', 'shoes', 'potion'];
@@ -271,11 +282,14 @@ export class World {
     }
     const weapon = items.weapons[build.weapon];
     const food = items.foods[build.food];
+    const behavior = resolveUnitBehaviorConfig(behaviorConfig, build);
     return {
       id, team, displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + (build.name ?? weapon.names.es) + ' #' + (index + 1), build, stats: load.stats,
       hp: load.stats.maxHealth, energy: load.stats.maxEnergy, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: 0.48, order: 'idle', moveTarget: null,
       stance: 'defensive', targetPriority: 'nearest',
+      behaviorMode: behavior.mode, behaviorProfileId: behavior.profileId,
+      behaviorProfileName: behavior.profile.name, behaviorProfile: cloneBehaviorProfile(behavior.profile),
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
       foodSource: food ? consumableSource(food.id, 'food') : null, passives: load.passives, listeners: [],
       statuses: [], casting: null, damageLog: [], healLog: [], spellCharges: {},
@@ -956,6 +970,40 @@ export class World {
         if (u.order !== 'attack') u.attackTargetId = null;
       }
       this.oval('ring', units[0].pos, 0.45, { radius: 0.6, color: '#d6a6ff' });
+      return;
+    }
+    if (cmd.type === 'behavior') {
+      const one = (mode: unknown) => mode === 'auto' || mode === 'manual';
+      let nextProfile: ReturnType<typeof sanitizeBehaviorProfile> | null = null;
+      if (cmd.behaviorMode !== undefined && !one(cmd.behaviorMode)) return;
+      if (cmd.behaviorProfile) nextProfile = sanitizeBehaviorProfile(cmd.behaviorProfile, cmd.behaviorProfileId);
+      else if (cmd.behaviorProfileId) {
+        const builtin = getBuiltinBehaviorProfile(cmd.behaviorProfileId);
+        if (builtin) nextProfile = builtin;
+      }
+      if (cmd.behaviorMode === undefined && !nextProfile) return;
+      for (const u of units) {
+        if (cmd.behaviorMode === 'auto' || cmd.behaviorMode === 'manual') u.behaviorMode = cmd.behaviorMode;
+        if (nextProfile) {
+          const prof = cloneBehaviorProfile(nextProfile);
+          u.behaviorProfile = cloneBehaviorProfile(prof);
+          u.behaviorProfileId = prof.id;
+          u.behaviorProfileName = prof.name;
+          u.stance = prof.stance;
+          u.targetPriority = prof.priority;
+          if (u.order !== 'attack') u.attackTargetId = null;
+        }
+      }
+      const colorMode = cmd.behaviorMode === 'manual' ? '#ffd166' : cmd.behaviorMode === 'auto' ? '#8fd0ff' : this.teamColor(player);
+      for (const u of units) this.oval('ring', u.pos, 0.5, { radius: 0.72, color: colorMode });
+      const names = nextProfile ? ' · ' + nextProfile.name : '';
+      const modeTxt = cmd.behaviorMode === 'manual' ? 'manual' : cmd.behaviorMode === 'auto' ? 'automático' : 'comportamiento';
+      const text = (units.length === 1 ? units[0].displayName : units.length + ' unidades') + ': control ' + modeTxt + names + '.';
+      this.log(text, player, 'system');
+      this.recordTimelineEvent({
+        kind: 'behavior', team: player, unitId: units[0].id, text: (cmd.behaviorMode === 'manual' ? '✋ Manual' : cmd.behaviorMode === 'auto' ? '🤖 Auto' : '⚙ Perfil') + (nextProfile ? ' · ' + nextProfile.name : ''),
+        pos: { ...units[0].pos },
+      });
       return;
     }
     const queued = !!cmd.queue && (cmd.type === 'move' || cmd.type === 'attack' || cmd.type === 'attackMove' || cmd.type === 'cast');
@@ -2524,6 +2572,7 @@ export class World {
     return {
       id, team, isBoss: true, bossId: boss.id, bossScale: { hp: spec.hpScale, dmg: spec.dmgScale },
       bossPhase: 1, bossPhaseName: 'Fase inicial',
+      behaviorMode: 'manual', behaviorProfileId: 'boss', behaviorProfileName: 'Jefe',
       displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + boss.name.es,
       build: syntheticBuild, stats: stats as any, hp, energy: 99999, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),

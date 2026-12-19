@@ -1,5 +1,6 @@
-import type { Build, Command, GameMode, GameRhythm, TeamId } from '../engine/types';
+import type { Build, Command, GameMode, GameRhythm, TeamId, UnitBehaviorConfig } from '../engine/types';
 import { World } from '../engine/world';
+import { AutopilotController, autopilotOverridesFromCommands, autopilotTurnCommands } from '../engine/autopilot';
 import { clampTurnOrders } from '../engine/turnPlanning';
 
 export interface RoomState {
@@ -20,8 +21,19 @@ export interface StartPayload {
   mapId: string;
   rhythm: GameRhythm;
   teams: [Build[], Build[]];
+  /** Perfiles/comportamiento inicial de cada lado (opcional en clientes antiguos). */
+  behaviors?: [UnitBehaviorConfig[] | null, UnitBehaviorConfig[] | null];
   names: [string, string];
   yourSide: TeamId;
+}
+
+function worldBehaviorsFromPayload(payload: StartPayload): { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } | undefined {
+  if (!payload.behaviors) return undefined;
+  const [a, b] = payload.behaviors;
+  const out: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } = {};
+  if (Array.isArray(a)) out.a = a as UnitBehaviorConfig[];
+  if (Array.isArray(b)) out.b = b as UnitBehaviorConfig[];
+  return out;
 }
 
 export interface NetHandlers {
@@ -109,14 +121,14 @@ export class NetClient {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  createRoom(mode: GameMode, mapId: string, name: string, team: Build[], rhythm: GameRhythm = 'realtime'): void {
-    this.send({ type: 'create', mode, mapId, rhythm, name, team });
+  createRoom(mode: GameMode, mapId: string, name: string, team: Build[], rhythm: GameRhythm = 'realtime', behaviors?: UnitBehaviorConfig[]): void {
+    this.send({ type: 'create', mode, mapId, rhythm, name, team, ...(behaviors ? { behaviors } : {}) });
   }
-  joinRoom(code: string, name: string, team: Build[]): void {
-    this.send({ type: 'join', code: code.trim().toUpperCase(), name, team });
+  joinRoom(code: string, name: string, team: Build[], behaviors?: UnitBehaviorConfig[]): void {
+    this.send({ type: 'join', code: code.trim().toUpperCase(), name, team, ...(behaviors ? { behaviors } : {}) });
   }
-  setTeam(team: Build[]): void {
-    this.send({ type: 'setTeam', team });
+  setTeam(team: Build[], behaviors?: UnitBehaviorConfig[]): void {
+    this.send({ type: 'setTeam', team, ...(behaviors ? { behaviors } : {}) });
   }
   setConfig(mode: GameMode, mapId: string, rhythm: GameRhythm = 'realtime'): void {
     this.send({ type: 'config', mode, mapId, rhythm });
@@ -155,17 +167,22 @@ export class LockstepSession {
   private send: (turn: number, commands: Command[]) => void;
   private lastRemoteAt = performance.now();
   private lastStepAt = 0;
+  private autopilot: AutopilotController;
 
   constructor(payload: StartPayload, sendFrame: (turn: number, commands: Command[]) => void, candidate?: World) {
     this.localSide = payload.yourSide;
     this.remoteSide = (payload.yourSide === 0 ? 1 : 0) as TeamId;
+    const behaviors = worldBehaviorsFromPayload(payload);
     this.world = candidate ?? new World({
       mode: payload.mode, mapId: payload.mapId, seed: payload.seed, maxDuration: 300,
       teams: { a: payload.teams[0], b: payload.teams[1] },
       // En PvP ambos bandos son rivales: las zonas de aviso se marcan para los dos.
       telegraph: { teams: [0, 1], minDelay: 1.0 },
+      ...(behaviors ? { behaviors } : {}),
     });
     this.send = sendFrame;
+    // Autopiloto determinista del lado local: genera sus órdenes una vez por trama.
+    this.autopilot = new AutopilotController(this.localSide, this.world, { startDelay: 0.15 });
   }
 
   start(): void {
@@ -205,7 +222,13 @@ export class LockstepSession {
   private emitOwnFrame(): void {
     const turn = this.turn;
     if (this.sentTurns.has(turn)) return;
-    const cmds = this.pending.splice(0, this.pending.length).map((c) => ({ ...c, tick: turn, player: this.localSide }));
+    const rawPending = this.pending.splice(0, this.pending.length);
+    let auto: Command[] = [];
+    if (!this.world.result) {
+      const ov = autopilotOverridesFromCommands(rawPending);
+      auto = this.autopilot.collect({ modes: ov.modes, profiles: ov.profiles, exclude: ov.exclude });
+    }
+    const cmds = [...rawPending, ...auto].map((c) => ({ ...c, tick: turn, player: this.localSide }));
     this.localFrames.set(turn, cmds);
     this.sentTurns.add(turn);
     this.send(turn, cmds);
@@ -259,11 +282,13 @@ export class TurnLockstepSession {
   constructor(payload: StartPayload, sendFrame: (turn: number, commands: Command[]) => void, candidate?: World) {
     this.localSide = payload.yourSide;
     this.remoteSide = (payload.yourSide === 0 ? 1 : 0) as TeamId;
+    const behaviors = worldBehaviorsFromPayload(payload);
     this.world = candidate ?? new World({
       mode: payload.mode, mapId: payload.mapId, seed: payload.seed, maxDuration: 300,
       teams: { a: payload.teams[0], b: payload.teams[1] },
       // En PvP ambos bandos son rivales: las zonas de aviso se marcan para los dos.
       telegraph: { teams: [0, 1], minDelay: 1.0 },
+      ...(behaviors ? { behaviors } : {}),
     });
     this.send = sendFrame;
   }
@@ -287,7 +312,10 @@ export class TurnLockstepSession {
 
   submitLocal(commands: Command[]): boolean {
     if (this.world.result || this.sent) return false;
-    const normalized = commands.map((c) => ({ ...c, tick: this.turn, player: this.localSide }));
+    // Añade el plan del autopiloto para las unidades que sigan en modo Auto.
+    const auto = autopilotTurnCommands(this.world, this.localSide, commands);
+    const combined = [...commands, ...auto];
+    const normalized = combined.map((c) => ({ ...c, tick: this.turn, player: this.localSide }));
     this.sent = true;
     this.localCommands = normalized;
     this.send(this.turn, normalized);

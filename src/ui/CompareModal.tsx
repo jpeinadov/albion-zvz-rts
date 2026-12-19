@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, FileJson, Play, Scale, X } from 'lucide-react';
-import type { GameMode, ObjectiveKind } from '../engine/types';
+import type { GameMode, ObjectiveKind, UnitBehaviorConfig } from '../engine/types';
 import type { Build } from '../engine/types';
 import { compareCsv, compareReportJson, compareTeams, type CompareResult } from '../engine/compare';
 import { ItemIcon } from './icons';
@@ -13,6 +13,7 @@ interface Props {
   onClose: () => void;
   objective?: ObjectiveKind;
   objectiveTarget?: number;
+  behaviors?: [UnitBehaviorConfig[], UnitBehaviorConfig[]] | { a: UnitBehaviorConfig[]; b: UnitBehaviorConfig[] };
 }
 
 function pct(part: number, total: number): string {
@@ -45,7 +46,7 @@ function TeamStrip({ builds, label }: { builds: Build[]; label: string }) {
   );
 }
 
-export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimination', objectiveTarget }: Props) {
+export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimination', objectiveTarget, behaviors }: Props) {
   const [iterations, setIterations] = useState(5);
   const [result, setResult] = useState<CompareResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,8 @@ export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimina
     // Deja pintar el estado "Calculando…" antes de la simulación síncrona.
     window.setTimeout(() => {
       try {
-        setResult(compareTeams({ mode, mapId, teams: { a: teams[0], b: teams[1] }, iterations, maxDuration: 120, objective, objectiveTarget }));
+        const behaviorOpts = behaviors ? (Array.isArray(behaviors) ? { a: behaviors[0], b: behaviors[1] } : behaviors) : undefined;
+        setResult(compareTeams({ mode, mapId, teams: { a: teams[0], b: teams[1] }, iterations, maxDuration: 120, objective, objectiveTarget, ...(behaviorOpts ? { behaviors: behaviorOpts } : {}) }));
       } finally {
         setBusy(false);
       }
@@ -71,7 +73,7 @@ export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimina
         <header className="modal-header">
           <div>
             <h2><Scale size={20} /> Comparador A/B de composiciones</h2>
-            <p>Enfrenta tus dos equipos con la IA en {mode.replace('v', ' vs ')} · {mapName}{objectiveName ? ' · ' + objectiveName : ''}. Cada semilla ejecuta una batalla de hasta 2 minutos; los equipos no se modifican. El informe incluye medias ± desviación estándar y una prueba de significancia aproximada.</p>
+            <p>Enfrenta tus dos equipos con la IA en {mode.replace('v', ' vs ')} · {mapName}{objectiveName ? ' · ' + objectiveName : ''}. Cada semilla ejecuta una batalla de hasta 2 minutos; los equipos no se modifican. El informe incluye medias ± desviación estándar y una prueba de significancia aproximada.{behaviors ? ' Ambos bandos juegan con el autopiloto táctico según los perfiles de comportamiento y el modo Auto/Manual de cada ranura.' : ''}</p>
           </div>
           <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </header>
@@ -88,7 +90,7 @@ export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimina
             <button type="button" className="btn primary" disabled={busy || !teams[0].length || !teams[1].length} onClick={run}>
               <Play size={14} /> {busy ? 'Simulando…' : 'Simular A vs B'}
             </button>
-            <span className="muted small">IA normal para ambos bandos · 120 s por batalla · semillas deterministas</span>
+            <span className="muted small">{behaviors ? 'Autopiloto táctico (perfiles por ranura) para ambos bandos' : 'IA normal para ambos bandos'} · 120 s por batalla · semillas deterministas</span>
           </div>
           {result && (
             <>

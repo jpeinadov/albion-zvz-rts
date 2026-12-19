@@ -5,7 +5,10 @@ import { IS_STATIC_DEMO } from './config';
 import { MAPS } from './engine/maps';
 import { MODE_SIZES, bossPresetTeam, presetTeam, type GameMode } from './engine/presets';
 import { BOSS_SCALES, BOSS_SIZES, bossModeFor, bossLabelFor } from './engine/bosses';
-import type { BossTeamSize, Build, Command, GameRhythm, ObjectiveKind } from './engine/types';
+import type { BossTeamSize, Build, Command, GameRhythm, ObjectiveKind, UnitBehaviorConfig } from './engine/types';
+import {
+  alignSlotBehaviors, defaultSlotBehavior, defaultSlotBehaviors, manualSlotBehaviors,
+} from './engine/behavior';
 import { DEFAULT_POINT_TARGET, RELIC_DEFAULT_TARGET, World } from './engine/world';
 import { LockstepSession, NetClient, TurnLockstepSession, type RoomState, type StartPayload } from './net/client';
 import { BuildEditor } from './ui/BuildEditor';
@@ -41,6 +44,7 @@ function createReplayWorld(setup: ReplaySetup): World {
     mobs: setup.mobs ? JSON.parse(JSON.stringify(setup.mobs)) : undefined,
     telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
     ...(setup.objective && setup.objective !== 'elimination' ? { objective: setup.objective, objectiveTarget: setup.objectiveTarget } : {}),
+    ...(setup.behaviors ? { behaviors: JSON.parse(JSON.stringify(setup.behaviors)) } : {}),
   });
 }
 
@@ -87,6 +91,9 @@ export default function App() {
   const [localRhythm, setLocalRhythm] = useState<GameRhythm>('realtime');
   const [objective, setObjective] = useState<ObjectiveKind>('elimination');
   const [teams, setTeams] = useState<[Build[], Build[]]>(() => [presetTeam('5v5', 'a'), presetTeam('5v5', 'b')]);
+  const [teamBehaviors, setTeamBehaviors] = useState<[UnitBehaviorConfig[], UnitBehaviorConfig[]]>(() => [
+    defaultSlotBehaviors(presetTeam('5v5', 'a')), defaultSlotBehaviors(presetTeam('5v5', 'b')),
+  ]);
   const bossSizeRef = useRef<BossTeamSize | null>(bossSize);
   const bossIdRef = useRef(bossId);
   const [activeSide, setActiveSide] = useState<0 | 1>(0);
@@ -101,6 +108,7 @@ export default function App() {
   const onlineRef = useRef<OnlineCtx | null>(online);
   const sessionRef = useRef<LockstepSession | TurnLockstepSession | null>(null);
   const teamsRef = useRef(teams);
+  const teamBehaviorsRef = useRef(teamBehaviors);
   const modeRef = useRef(mode);
   const mapRef = useRef(mapId);
   const rhythmRef = useRef(localRhythm);
@@ -108,6 +116,7 @@ export default function App() {
   screenRef.current = screen;
   onlineRef.current = online;
   teamsRef.current = teams;
+  teamBehaviorsRef.current = teamBehaviors;
   modeRef.current = mode;
   mapRef.current = mapId;
   rhythmRef.current = localRhythm;
@@ -119,7 +128,9 @@ export default function App() {
   const changeMode = (next: GameMode) => {
     setBossSize(null);
     setMode(next);
-    setTeams([presetTeam(next, 'a'), presetTeam(next, 'b')]);
+    const nextTeams: [Build[], Build[]] = [presetTeam(next, 'a'), presetTeam(next, 'b')];
+    setTeams(nextTeams);
+    setTeamBehaviors([defaultSlotBehaviors(nextTeams[0]), defaultSlotBehaviors(nextTeams[1])]);
     setActiveSide(0);
   };
 
@@ -127,7 +138,9 @@ export default function App() {
     setBossSize(next);
     setObjective('elimination');
     setMode(bossModeFor(next));
-    setTeams([bossPresetTeam(next), []]);
+    const playerTeam = bossPresetTeam(next);
+    setTeams([playerTeam, []]);
+    setTeamBehaviors([defaultSlotBehaviors(playerTeam), []]);
     setActiveSide(0);
   };
 
@@ -152,6 +165,10 @@ export default function App() {
       mobs: bs && boss ? { b: [{ bossId: boss.id, hpScale: BOSS_SCALES[bs].hp, dmgScale: BOSS_SCALES[bs].dmg }] } : undefined,
       telegraph: { teams: [1], minDelay: 1.0 },
       ...(obj !== 'elimination' && !bs ? { objective: obj, objectiveTarget: objectiveTargetFor(obj) } : {}),
+      behaviors: {
+        a: JSON.parse(JSON.stringify(teamBehaviorsRef.current[0])) as UnitBehaviorConfig[],
+        b: bs ? [] : (JSON.parse(JSON.stringify(teamBehaviorsRef.current[1])) as UnitBehaviorConfig[]),
+      },
     });
     battleKey.current += 1;
     setBattle({
@@ -168,10 +185,14 @@ export default function App() {
   const startTutorial = useCallback((rhythm: GameRhythm) => {
     const seed = 2026;
     stopSession();
+    const teamA = presetTeam('5v5', 'a');
+    const teamB = presetTeam('5v5', 'b');
     const world = new World({
       mode: '5v5', mapId: 'highland-crossing', seed, maxDuration: 300,
-      teams: { a: presetTeam('5v5', 'a'), b: presetTeam('5v5', 'b') },
+      teams: { a: teamA, b: teamB },
       telegraph: { teams: [1], minDelay: 1.0 },
+      // El tutorial mantiene el control manual por defecto para que la guía guiada tenga sentido.
+      behaviors: { a: manualSlotBehaviors(teamA), b: defaultSlotBehaviors(teamB) },
     });
     battleKey.current += 1;
     setBattle({
@@ -420,6 +441,14 @@ export default function App() {
                   return copy;
                 });
               }}
+              behaviors={teamBehaviors}
+              onSetBehaviors={(side, list) => {
+                setTeamBehaviors((prev) => {
+                  const copy: [UnitBehaviorConfig[], UnitBehaviorConfig[]] = [prev[0], prev[1]];
+                  copy[side] = list;
+                  return copy;
+                });
+              }}
             />
             <p className="lobby-footnote">
               Ambas plantillas y cualquier build personalizada se validan antes de empezar: ranuras, armas a dos manos, habilidades disponibles y soporte del intérprete. Las builds incompatibles no se pueden aplicar. En «Por turnos» cada jugador prepara órdenes y se resuelven 2,0 s de combate al finalizar.
@@ -431,11 +460,24 @@ export default function App() {
               title={'Editar build · ' + (editing.side === 0 ? 'Equipo Azul' : 'Equipo Rojo') + ' · ranura ' + (editing.index + 1)}
               onClose={() => setEditing(null)}
               onChange={(next) => {
+                const oldBuild = teams[editing.side][editing.index];
                 setTeams((prev) => {
                   const copy: [Build[], Build[]] = [prev[0].slice(), prev[1].slice()];
                   copy[editing.side] = copy[editing.side].slice();
                   copy[editing.side][editing.index] = next;
                   return copy;
+                });
+                setTeamBehaviors((prev) => {
+                  const a = alignSlotBehaviors(teamsRef.current[0], prev[0]);
+                  const b = alignSlotBehaviors(teamsRef.current[1], prev[1]);
+                  const list = editing.side === 0 ? a : b;
+                  const cfg = list[editing.index] ?? defaultSlotBehavior(oldBuild);
+                  const oldDefault = defaultSlotBehavior(oldBuild).profileId;
+                  const newDefault = defaultSlotBehavior(next);
+                  if (cfg.profileId === oldDefault && newDefault.profileId !== oldDefault) {
+                    list[editing.index] = { ...newDefault, mode: cfg.mode };
+                  }
+                  return editing.side === 0 ? [list, b] : [a, list];
                 });
                 setEditing(null);
               }}
@@ -444,7 +486,7 @@ export default function App() {
         </div>
         {manualModal}
         {compareOpen && bossSize === null && (
-          <CompareModal mode={mode} mapId={mapId} teams={teams} onClose={() => setCompareOpen(false)} objective={objective} objectiveTarget={objectiveTargetFor(objective)} />
+          <CompareModal mode={mode} mapId={mapId} teams={teams} behaviors={teamBehaviors} onClose={() => setCompareOpen(false)} objective={objective} objectiveTarget={objectiveTargetFor(objective)} />
         )}
         {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
       </>
