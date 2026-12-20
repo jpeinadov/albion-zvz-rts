@@ -1228,6 +1228,29 @@ function drawAnalysisGround(
   const W = world.map.width;
   const H = world.map.height;
   ctx.save();
+  // Escuadrones con ciclo de kiteo: círculo de reagrupamiento alrededor del líder y estado.
+  for (const team of [0, 1] as const) {
+    const statuses = world.squadStatuses(team).filter((s) => s.enabled && s.alive > 0 && !!s.leaderId);
+    for (const sq of statuses) {
+      const leader = world.get(sq.leaderId);
+      if (!leader || !leader.alive) continue;
+      const regroup = sq.state === 'regroup';
+      const col = regroup ? '#ffd166' : team === 0 ? '#4ea8ff' : '#ff5b5b';
+      ctx.save();
+      ctx.beginPath(); ctx.arc(leader.pos.x, leader.pos.y, sq.rallyRadius, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(col, 0.05); ctx.fill();
+      ctx.strokeStyle = rgba(col, regroup ? 0.82 : 0.42);
+      ctx.lineWidth = gw(1.7 * d);
+      ctx.setLineDash([gw(7 * d), gw(5 * d)]);
+      ctx.lineDashOffset = -world.time * gw(8 * d) * (regroup ? 2 : 1);
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = rgba(col, 0.96);
+      ctx.font = '700 ' + gw(9.5 * d) + 'px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText((regroup ? '🛡 ' : '⚔ ') + sq.name + ' · ' + (regroup ? 'reagrupar' : 'cargar') + ' ' + Math.round(sq.readyPct) + ' %', leader.pos.x, leader.pos.y - sq.rallyRadius - gw(7 * d));
+      ctx.restore();
+    }
+  }
   // Zonas de captura (modo puntos).
   if (world.objective === 'points') {
     for (const z of world.objectiveZones) {

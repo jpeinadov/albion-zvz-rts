@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Copy, Crown, Flag, LogOut, Save, Swords, Users } from 'lucide-react';
 import { MAPS } from '../engine/maps';
 import { MODE_SIZES, presetTeam, type GameMode } from '../engine/presets';
-import type { Build, GameRhythm, UnitBehaviorConfig } from '../engine/types';
+import type { Build, GameRhythm, SquadConfig, UnitBehaviorConfig } from '../engine/types';
 import type { NetClient, RoomState } from '../net/client';
 import type { TeamId } from '../engine/types';
 import { alignSlotBehaviors, defaultSlotBehavior, defaultSlotBehaviors } from '../engine/behavior';
+import { defaultSquadConfigs, sanitizeSquadConfigs } from '../engine/squad';
 import { BuildEditor } from './BuildEditor';
 import { TeamBuilder } from './TeamBuilder';
 import { defaultAbilities } from '../engine/builds';
@@ -37,6 +38,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
   const [view, setView] = useState<'home' | 'room'>('home');
   const [ownTeam, setOwnTeam] = useState<Build[]>(() => presetTeam(initialMode, side === 0 ? 'a' : 'b'));
   const [ownBehaviors, setOwnBehaviors] = useState<UnitBehaviorConfig[]>(() => defaultSlotBehaviors(presetTeam(initialMode, side === 0 ? 'a' : 'b')));
+  const [ownSquads, setOwnSquads] = useState<SquadConfig[]>(() => defaultSquadConfigs());
   const [ownDirty, setOwnDirty] = useState(true);
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
     const team = presetTeam(room.mode, side === 0 ? 'a' : 'b');
     setOwnTeam(team);
     setOwnBehaviors(defaultSlotBehaviors(team));
+    setOwnSquads(defaultSquadConfigs());
     setOwnDirty(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.mode, side]);
@@ -87,7 +90,8 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
     try { await client.connect(); } catch (err) { setLocalNotice(String((err as Error).message)); return; }
     const team = ownTeam.length === count ? ownTeam : presetTeam(mode, 'a');
     const behaviors = ownTeam.length === count ? ownBehaviors : defaultSlotBehaviors(team);
-    client.createRoom(mode, mapId, name.trim(), team, rhythm, behaviors);
+    const squads = ownTeam.length === count ? ownSquads : defaultSquadConfigs();
+    client.createRoom(mode, mapId, name.trim(), team, rhythm, behaviors, squads);
     setOwnDirty(false);
     setBusy(true);
   };
@@ -98,13 +102,13 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
     if (joinCode.trim().length < 4) { setLocalNotice('Introduce un código de sala de 4 caracteres.'); return; }
     try { await client.connect(); } catch (err) { setLocalNotice(String((err as Error).message)); return; }
     const joinTeam = presetTeam(initialMode, 'b');
-    client.joinRoom(joinCode, name.trim(), joinTeam, defaultSlotBehaviors(joinTeam));
+    client.joinRoom(joinCode, name.trim(), joinTeam, defaultSlotBehaviors(joinTeam), defaultSquadConfigs());
     setOwnDirty(true);
     setBusy(true);
   };
 
   const saveTeam = () => {
-    client.setTeam(ownTeam, ownBehaviors);
+    client.setTeam(ownTeam, ownBehaviors, ownSquads);
     setOwnDirty(false);
     setLocalNotice(null);
   };
@@ -272,6 +276,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
             mode={activeMode}
             teams={[ownTeam, []]}
             behaviors={[ownBehaviors, []]}
+            squads={[ownSquads, defaultSquadConfigs()]}
             sideLabels={[teamLabels[0], 'Rival']}
             editableSides={[true, false]}
             activeSide={0}
@@ -279,6 +284,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
             onEditBuild={(_s, idx) => setEditIndex(idx)}
             onSetTeam={(_s, builds) => { setOwnTeam(builds); setOwnDirty(true); }}
             onSetBehaviors={(_s, list) => { setOwnBehaviors(list); setOwnDirty(true); }}
+            onSetSquads={(_s, list) => { setOwnSquads(sanitizeSquadConfigs(list)); setOwnDirty(true); }}
           />
         </section>
       </main>
@@ -296,7 +302,7 @@ export function NetLobby({ client, room, side, code, notice, connecting, initial
               const oldDefault = defaultSlotBehavior(oldBuild).profileId;
               const newDefault = defaultSlotBehavior(next);
               if (cfg.profileId === oldDefault && newDefault.profileId !== oldDefault) {
-                list[editIndex] = { ...newDefault, mode: cfg.mode };
+                list[editIndex] = { ...newDefault, mode: cfg.mode, squadId: cfg.squadId, anchor: cfg.anchor };
               }
               return list;
             });

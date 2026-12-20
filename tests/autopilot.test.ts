@@ -366,6 +366,7 @@ describe('Autopiloto en turnos, online, perfiles guardados y replays', () => {
     }
     expect([...names]).toEqual(expect.arrayContaining([
       'Tanque iniciador', 'Sanador de escuadrón', 'Hostigador', 'Asesino de sanadores', 'Escolta de sanadores', 'Tanque con espera',
+      'Kiter de escuadrón', 'Tanque anclado al escuadrón',
     ]));
   });
 

@@ -1,7 +1,11 @@
 import { items } from '../data';
 import { computeBuildStats } from './stats';
+import {
+  anchorDistance, defaultAnchor, defaultSquadConfig, sanitizeAnchor, sanitizeSquadId,
+  squadConfigFor, squadReadyPct, unitCoreReadyPct,
+} from './squad';
 import type {
-  AbilityKey, BehaviorCondition, BehaviorMetric, BehaviorMode, BehaviorOp, BehaviorPositioning,
+  AbilityKey, BehaviorAnchor, BehaviorCondition, BehaviorMetric, BehaviorMode, BehaviorOp, BehaviorPositioning,
   BehaviorProfile, BehaviorRole, BehaviorRule, BehaviorRuleAction, Build, Stance, TargetPriority,
   UnitBehaviorConfig, UnitState,
 } from './types';
@@ -10,7 +14,7 @@ import type { World } from './world';
 export const BEHAVIOR_ABILITY_KEYS: AbilityKey[] = ['q', 'w', 'e', 'head', 'armor', 'shoes', 'potion'];
 export const BEHAVIOR_ROLES: BehaviorRole[] = ['tank', 'healer', 'ranged', 'melee', 'support'];
 export const BEHAVIOR_POSITIONINGS: BehaviorPositioning[] = ['front', 'back', 'hold', 'escort'];
-export const BEHAVIOR_METRICS: BehaviorMetric[] = ['always', 'selfHpPct', 'selfEnergyPct', 'lowestAllyHpPct', 'timeSec', 'enemiesInRange', 'alliesInRange', 'alliesAlivePct', 'enemiesAlivePct'];
+export const BEHAVIOR_METRICS: BehaviorMetric[] = ['always', 'selfHpPct', 'selfEnergyPct', 'lowestAllyHpPct', 'timeSec', 'enemiesInRange', 'alliesInRange', 'alliesAlivePct', 'enemiesAlivePct', 'selfCoreReadyPct', 'squadReadyPct', 'anchorDist'];
 export const BEHAVIOR_OPS: BehaviorOp[] = ['<', '<=', '>', '>=', '=='];
 export const STANCES: Stance[] = ['aggressive', 'defensive', 'hold'];
 export const PRIORITIES: TargetPriority[] = ['nearest', 'lowestHp', 'healer', 'boss'];
@@ -28,6 +32,8 @@ export const BEHAVIOR_LABELS: Record<string, string> = {
   lowestAllyHpPct: 'Vida del aliado más herido (%)', timeSec: 'Tiempo de combate (s)',
   enemiesInRange: 'Enemigos en rango', alliesInRange: 'Aliados en rango',
   alliesAlivePct: 'Aliados vivos (%)', enemiesAlivePct: 'Enemigos vivos (%)',
+  selfCoreReadyPct: 'Habilidades clave listas propias (%)', squadReadyPct: 'Habilidades clave listas del escuadrón (%)',
+  anchorDist: 'Distancia al ancla (m)',
 };
 
 export function behaviorLabel(value: string): string {
@@ -125,7 +131,7 @@ export function defaultProfileIdForBuild(build: Build): BehaviorRole {
 
 export function defaultSlotBehavior(build: Build): UnitBehaviorConfig {
   const role = roleOfBuild(build);
-  return { mode: 'auto', profileId: role, profile: cloneBehaviorProfile(BUILTIN_PROFILES[role]) };
+  return { mode: 'auto', profileId: role, profile: cloneBehaviorProfile(BUILTIN_PROFILES[role]), squadId: '1', anchor: defaultAnchor() };
 }
 
 export function defaultSlotBehaviors(builds: Build[]): UnitBehaviorConfig[] {
@@ -136,8 +142,11 @@ export function manualSlotBehaviors(builds: Build[]): UnitBehaviorConfig[] {
   return builds.map((b) => ({ ...defaultSlotBehavior(b), mode: 'manual' as const }));
 }
 
-export function makeSlotBehavior(mode: BehaviorMode, profile: BehaviorProfile): UnitBehaviorConfig {
-  return { mode, profileId: profile.id, profile: cloneBehaviorProfile(profile) };
+export function makeSlotBehavior(mode: BehaviorMode, profile: BehaviorProfile, extra: Partial<UnitBehaviorConfig> = {}): UnitBehaviorConfig {
+  return {
+    mode, profileId: profile.id, profile: cloneBehaviorProfile(profile),
+    squadId: sanitizeSquadId(extra.squadId), anchor: sanitizeAnchor(extra.anchor, defaultAnchor()),
+  };
 }
 
 const clampNum = (value: unknown, fallback: number, min: number, max: number): number => {
@@ -251,7 +260,10 @@ export function alignSlotBehaviors(builds: Build[], existing?: UnitBehaviorConfi
     const cfg = list[i];
     if (!cfg || typeof cfg !== 'object') return defaultSlotBehavior(build);
     const resolved = resolveUnitBehaviorConfig(cfg, build);
-    return { mode: resolved.mode, profileId: resolved.profileId, profile: resolved.profile };
+    return {
+      mode: resolved.mode, profileId: resolved.profileId, profile: resolved.profile,
+      squadId: sanitizeSquadId(cfg.squadId), anchor: sanitizeAnchor(cfg.anchor, defaultAnchor()),
+    };
   });
 }
 
@@ -264,6 +276,8 @@ export function sanitizeBehaviorConfigs(raw: unknown, builds: Build[]): UnitBeha
       mode: entry.mode === 'manual' ? 'manual' : 'auto' as BehaviorMode,
       profileId: typeof entry.profileId === 'string' ? entry.profileId : 'ranged',
       profile: entry.profile && typeof entry.profile === 'object' ? sanitizeBehaviorProfile(entry.profile, entry.profileId) : undefined,
+      squadId: sanitizeSquadId(entry.squadId),
+      anchor: sanitizeAnchor(entry.anchor, defaultAnchor()),
     } as UnitBehaviorConfig;
   });
   return alignSlotBehaviors(builds, list.filter(Boolean) as UnitBehaviorConfig[]);
@@ -313,6 +327,20 @@ function evalCondition(cond: BehaviorCondition, world: World, unit: UnitState, a
     case 'enemiesAlivePct': {
       const foes = world.units.filter((u) => u.team !== unit.team);
       actual = foes.length ? (foes.filter((u) => u.alive).length / foes.length) * 100 : 0;
+      break;
+    }
+    case 'selfCoreReadyPct': {
+      const keys = squadConfigFor(world, unit.team, unit.squadId).kiteCycle.coreKeys;
+      actual = unitCoreReadyPct(unit, keys, world.time);
+      break;
+    }
+    case 'squadReadyPct': {
+      const keys = squadConfigFor(world, unit.team, unit.squadId).kiteCycle.coreKeys;
+      actual = squadReadyPct(world, unit.team, unit.squadId, keys);
+      break;
+    }
+    case 'anchorDist': {
+      actual = anchorDistance(world, unit);
       break;
     }
     default: return false;

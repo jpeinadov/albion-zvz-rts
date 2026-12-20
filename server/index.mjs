@@ -117,6 +117,38 @@ function sanitizeBehaviors(raw, mode) {
   return out.length ? out : null;
 }
 
+/** Saneado ligero de escuadrones: siempre 4 (ids '1'..'4') con nombre y ciclo de kiteo. */
+function sanitizeSquads(raw) {
+  if (!Array.isArray(raw)) return null;
+  const ids = ['1', '2', '3', '4'];
+  const out = ids.map((id, i) => ({ id, name: 'Escuadrón ' + id, kiteCycle: { enabled: false, retreatBelowPct: 50, engageAbovePct: 85, regroupPct: 80, rallyRadius: 6, maxRetreatSec: 0, coreKeys: ['q', 'w', 'e'] } }));
+  let saw = false;
+  for (const entry of raw.slice(0, 4)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const idx = ids.indexOf(entry.id);
+    if (idx < 0) continue;
+    saw = true;
+    const kc = entry.kiteCycle && typeof entry.kiteCycle === 'object' ? entry.kiteCycle : {};
+    const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 10) / 10)) : d; };
+    const keys = Array.isArray(kc.coreKeys) ? kc.coreKeys.filter((k) => ['q', 'w', 'e', 'head', 'armor', 'shoes', 'potion'].includes(k)).slice(0, 7) : ['q', 'w', 'e'];
+    const retreat = num(kc.retreatBelowPct, 50, 0, 100);
+    out[idx] = {
+      id: entry.id,
+      name: typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 48) : 'Escuadrón ' + entry.id,
+      kiteCycle: {
+        enabled: kc.enabled === true,
+        retreatBelowPct: retreat,
+        engageAbovePct: Math.max(retreat, num(kc.engageAbovePct, 85, 0, 100)),
+        regroupPct: num(kc.regroupPct, 80, 0, 100),
+        rallyRadius: num(kc.rallyRadius, 6, 1, 30),
+        maxRetreatSec: num(kc.maxRetreatSec, 0, 0, 180),
+        coreKeys: keys.length ? keys : ['q', 'w', 'e'],
+      },
+    };
+  }
+  return saw ? out : null;
+}
+
 function publicRoom(room) {
   return {
     code: room.code,
@@ -190,7 +222,7 @@ function handleMessage(client, msg) {
     const mapId = MAP_IDS.has(msg.mapId) ? msg.mapId : 'highland-crossing';
     const code = makeCode();
     const rhythm = msg.rhythm === 'turns' ? 'turns' : 'realtime';
-    const room = { code, mode, mapId, rhythm, clients: [], teams: [null, null], behaviors: [null, null], ready: [false, false], started: false, seed: 0 };
+    const room = { code, mode, mapId, rhythm, clients: [], teams: [null, null], behaviors: [null, null], squads: [null, null], ready: [false, false], started: false, seed: 0 };
     client.side = 0;
     client.name = String(msg.name || 'Anfitrión').slice(0, 24);
     client.room = room;
@@ -198,6 +230,7 @@ function handleMessage(client, msg) {
     if (validateTeam(mode, msg.team)) {
       room.teams[0] = msg.team;
       room.behaviors[0] = sanitizeBehaviors(msg.behaviors, mode);
+      room.squads[0] = sanitizeSquads(msg.squads);
     }
     rooms.set(code, room);
     send(ws, { type: 'room', room: publicRoom(room), side: 0, code });
@@ -227,6 +260,7 @@ function handleMessage(client, msg) {
     if (validateTeam(room.mode, msg.team)) {
       room.teams[1] = msg.team;
       room.behaviors[1] = sanitizeBehaviors(msg.behaviors, room.mode);
+      room.squads[1] = sanitizeSquads(msg.squads);
     }
     send(ws, { type: 'room', room: publicRoom(room), side: 1, code });
     broadcastRoom(room, client);
@@ -242,6 +276,7 @@ function handleMessage(client, msg) {
     const size = MODE_SIZES[room.mode];
     room.teams = room.teams.map((t) => (t && t.length === size ? t : null));
     room.behaviors = room.behaviors.map((b, i) => (Array.isArray(b) && room.teams[i] ? b.slice(0, size) : null));
+    room.squads = room.squads.map((s, i) => (Array.isArray(s) && room.teams[i] ? s : null));
     broadcastRoom(room);
     return;
   }
@@ -254,6 +289,7 @@ function handleMessage(client, msg) {
     }
     room.teams[client.side] = msg.team;
     room.behaviors[client.side] = sanitizeBehaviors(msg.behaviors, room.mode);
+    room.squads[client.side] = sanitizeSquads(msg.squads);
     room.ready[client.side] = false;
     broadcastRoom(room);
     return;
@@ -283,7 +319,7 @@ function handleMessage(client, msg) {
       for (const c of room.clients) {
         send(c.ws, {
           type: 'start', seed: room.seed, mode: room.mode, mapId: room.mapId, rhythm: room.rhythm,
-          teams: room.teams, behaviors: room.behaviors, names, yourSide: c.side,
+          teams: room.teams, behaviors: room.behaviors, squads: room.squads, names, yourSide: c.side,
         });
       }
     } else {

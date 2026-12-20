@@ -231,6 +231,41 @@ const restoredAuto = await page.$$eval('.team-panel.blue .behavior-mode-btn', (e
 assert(restoredAuto.every((t) => t.includes('Auto')), 'plantilla ZvZ restaura Auto en todas las ranuras');
 console.log('OK autopiloto en sala:', autoBtns.length, 'ranuras Auto ·', profileNotice.slice(0, 55), '· perfil aplicado:', customOpt.slice(0, 18) + '…');
 
+// Sprint E: escuadrones, anclas y ciclo de kiteo por cooldowns en la sala.
+const squadSelects = await page.$$eval('.team-panel.blue .roster-squad-select', (els) => els.map((e) => ({ value: e.value, options: e.options.length })));
+const anchorSelects = await page.$$eval('.team-panel.blue .roster-anchor-select', (els) => els.map((e) => ({ value: e.value, options: e.options.length })));
+assert(squadSelects.length === 5 && squadSelects.every((s) => s.value === '1' && s.options === 4), 'selector de escuadrón (4 opciones) en cada ranura');
+assert(anchorSelects.length === 5 && anchorSelects.every((s) => s.value === 'none' && s.options === 4), 'selector de ancla (4 opciones) en cada ranura');
+await page.select('.team-panel.blue .roster-card:nth-child(1) .roster-anchor-select', 'squad');
+await sleep(160);
+const anchorNotice = await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(anchorNotice.includes('ranura 1') && anchorNotice.includes('ancla'), 'aviso de ancla asignada: ' + anchorNotice);
+assert((await page.$('.team-panel.blue .roster-card:nth-child(1) .roster-anchor-radius input')) !== null, 'control de radio del ancla visible');
+await page.select('.team-panel.blue .roster-card:nth-child(2) .roster-squad-select', '2');
+await sleep(160);
+assert((await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '))).includes('Escuadrón 2'), 'aviso de escuadrón asignado');
+await page.evaluate(() => document.querySelector('.team-panel.blue .squad-config-open')?.click());
+await page.waitForSelector('.squad-modal', { timeout: 5000 });
+const squadModalText = await page.$eval('.squad-modal', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(squadModalText.includes('Escuadrones y ciclo de kiteo') && squadModalText.includes('Habilidades clave del ciclo'), 'editor de escuadrones con ciclo de kiteo');
+assert((await page.$$('.squad-tab')).length === 4, '4 escuadrones configurables');
+await page.evaluate(() => {
+  const input = document.querySelector('.squad-modal input[aria-label="Nombre del escuadrón"]');
+  if (input) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(input, 'Alfa Kiteo E2E'); input.dispatchEvent(new Event('input', { bubbles: true })); }
+  document.querySelector('.squad-modal .behavior-toggles input[type="checkbox"]')?.click();
+});
+await sleep(120);
+await page.evaluate(() => document.querySelector('.squad-save')?.click());
+await sleep(220);
+const squadNotice = await page.$eval('.library-notice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(squadNotice.includes('Escuadrones de Equipo Azul guardados') && squadNotice.includes('kiteo activo') && squadNotice.includes('Alfa Kiteo E2E'), 'aviso de escuadrones guardados: ' + squadNotice);
+await page.evaluate(() => document.querySelector('.team-panel.blue .team-head-actions button')?.click());
+await sleep(220);
+assert((await page.$eval('.team-panel.blue .roster-card:nth-child(1) .roster-anchor-select', (e) => e.value)) === 'none', 'plantilla restaura ancla por defecto');
+assert((await page.$eval('.team-panel.blue .roster-card:nth-child(2) .roster-squad-select', (e) => e.value)) === '1', 'plantilla restaura escuadrón 1');
+await page.screenshot({ path: '/tmp/zvz-feat-squads-lobby.png' });
+console.log('OK escuadrones en sala:', squadNotice.slice(0, 95));
+
 // Comparador A/B (3 semillas).
 assert(await clickButton('Comparar A/B'), 'abrir comparador');
 await page.waitForSelector('.compare-modal');
@@ -402,6 +437,50 @@ assert((await page.$eval('.objective-hud', (e) => e.textContent.replace(/\s+/g, 
 await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
 await page.waitForSelector('.lobby-screen', { timeout: 10000 });
 console.log('OK Sprint C objetivo y timeline:', configDesc.slice(0, 90), '· heatmap:', heatButtons.join('/'));
+
+// 3.5) Batalla de ejemplo 20v20 «Kiteo en escuadrones»: HUD, guía, retirada/reagrupación y ancla en caliente.
+await page.evaluate(() => [...document.querySelectorAll('.topbar button, header button')].find((b) => b.textContent?.includes('Menú'))?.click());
+await page.waitForSelector('.menu-screen', { timeout: 10000 });
+assert(await clickButton('Batalla de ejemplo'), 'abrir diálogo de batallas de ejemplo');
+await page.waitForSelector('.tutorial-choice-modal', { timeout: 5000 });
+assert((await page.$$('.squad-example-choice')).length === 2, 'dos opciones de ritmo para el ejemplo de kiteo');
+await page.evaluate(() => document.querySelector('.squad-example-choice')?.click());
+await page.waitForSelector('.battle-screen', { timeout: 10000 });
+await sleep(700);
+const exampleTitle = await page.$eval('.bt-match strong', (e) => e.textContent);
+assert(exampleTitle.includes('Kiteo en escuadrones') && exampleTitle.includes('Ejemplo guiado'), 'título del ejemplo 20v20: ' + exampleTitle);
+assert((await page.$$('.squad-card')).length === 2, 'HUD con dos escuadrones');
+const squadHudText = await page.$eval('.squad-hud', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(squadHudText.includes('Escuadrón Alfa') && squadHudText.includes('Escuadrón Bravo') && squadHudText.includes('Cargando'), 'HUD de escuadrones con nombres y estado: ' + squadHudText.slice(0, 130));
+const guideText = await page.$eval('.tutorial-panel', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(guideText.includes('Kiteo en escuadrones') && guideText.includes('0/5 pasos'), 'guía interactiva de 5 pasos del ejemplo de kiteo: ' + guideText.slice(0, 90));
+// Seleccionar una unidad desde el roster y cambiar su ancla en caliente.
+await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
+await sleep(200);
+await page.evaluate(() => document.querySelector('.roster-row.blue')?.click());
+await sleep(200);
+assert((await page.$('.squad-controls select[aria-label="Escuadrón de la unidad"]')) !== null, 'selector de escuadrón en la ficha de batalla');
+assert((await page.$eval('.squad-controls select[aria-label="Ancla de la unidad"]', (e) => e.value)) === 'squad', 'ancla inicial del tanque = centro del escuadrón');
+await page.select('.squad-controls select[aria-label="Ancla de la unidad"]', 'point');
+await sleep(200);
+const anchorToast = await page.$eval('.order-toast', (e) => e.textContent).catch(() => '');
+assert(anchorToast.includes('Ancla'), 'aviso de cambio de ancla en caliente: ' + anchorToast);
+assert((await page.$('.squad-controls input[aria-label="Punto ancla X"]')) !== null, 'controles de punto fijo visibles al elegir ancla de punto');
+await page.select('.squad-controls select[aria-label="Ancla de la unidad"]', 'squad');
+await sleep(160);
+// Acelerar 2× y esperar las transiciones de ciclo (reagrupar y volver a cargar).
+await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('1×'))?.click());
+await page.waitForSelector('.squad-card.regroup', { timeout: 15000 });
+const regroupHud = await page.$eval('.squad-hud', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(regroupHud.includes('Reagrupando'), 'HUD muestra Reagrupando durante la retirada: ' + regroupHud.slice(0, 130));
+await page.waitForFunction(() => document.querySelectorAll('.tutorial-steps li.done').length >= 5, { timeout: 25000 });
+const guideDone = await page.$eval('.tutorial-panel .tutorial-head small', (e) => e.textContent.trim());
+assert(guideDone === '5/5 pasos', 'guía completada tras observar retirada y nueva carga: ' + guideDone);
+assert((await page.$('.squad-controls select[aria-label="Ancla de la unidad"]')) !== null, 'ficha mantiene controles de escuadrón/ancla');
+await page.screenshot({ path: '/tmp/zvz-feat-squad-example.png' });
+await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
+await page.waitForSelector('.lobby-screen', { timeout: 10000 });
+console.log('OK ejemplo 20v20 kiteo en escuadrones:', exampleTitle, '·', guideDone, '·', regroupHud.slice(0, 70));
 
 // 4) Reproducción de un replay determinista importado en la biblioteca local.
 const teamA = ['T7_2H_HAMMER', 'T7_2H_HOLYSTAFF', 'T7_2H_LONGBOW', 'T7_2H_FIRESTAFF', 'T7_2H_WILDSTAFF'].map(fixtureBuild);

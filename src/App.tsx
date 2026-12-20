@@ -5,10 +5,12 @@ import { IS_STATIC_DEMO } from './config';
 import { MAPS } from './engine/maps';
 import { MODE_SIZES, bossPresetTeam, presetTeam, type GameMode } from './engine/presets';
 import { BOSS_SCALES, BOSS_SIZES, bossModeFor, bossLabelFor } from './engine/bosses';
-import type { BossTeamSize, Build, Command, GameRhythm, ObjectiveKind, UnitBehaviorConfig } from './engine/types';
+import type { BossTeamSize, Build, Command, GameRhythm, ObjectiveKind, SquadConfig, UnitBehaviorConfig } from './engine/types';
 import {
   alignSlotBehaviors, defaultSlotBehavior, defaultSlotBehaviors, manualSlotBehaviors,
 } from './engine/behavior';
+import { defaultSquadConfigs, sanitizeSquadConfigs } from './engine/squad';
+import { SQUAD_KITEO_EXAMPLE_LABEL, SQUAD_KITEO_EXAMPLE_SUBTITLE, squadKiteExample } from './engine/exampleBattles';
 import { DEFAULT_POINT_TARGET, RELIC_DEFAULT_TARGET, World } from './engine/world';
 import { LockstepSession, NetClient, TurnLockstepSession, type RoomState, type StartPayload } from './net/client';
 import { BuildEditor } from './ui/BuildEditor';
@@ -45,6 +47,7 @@ function createReplayWorld(setup: ReplaySetup): World {
     telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
     ...(setup.objective && setup.objective !== 'elimination' ? { objective: setup.objective, objectiveTarget: setup.objectiveTarget } : {}),
     ...(setup.behaviors ? { behaviors: JSON.parse(JSON.stringify(setup.behaviors)) } : {}),
+    ...(setup.squads ? { squads: JSON.parse(JSON.stringify(setup.squads)) } : {}),
   });
 }
 
@@ -56,6 +59,8 @@ interface BattleRuntime {
   rhythm: GameRhythm;
   aiDifficulty: 'normal' | 'easy';
   tutorial: boolean;
+  /** Ejemplo guiado adicional (kiteo en escuadrones). */
+  exampleBattle?: 'squad-kite' | null;
   online: BattleOnlineBridge | null;
   replayCommands?: Command[];
   /** Órdenes completas del replay (para saltos de tiempo reconstructivos). */
@@ -94,6 +99,9 @@ export default function App() {
   const [teamBehaviors, setTeamBehaviors] = useState<[UnitBehaviorConfig[], UnitBehaviorConfig[]]>(() => [
     defaultSlotBehaviors(presetTeam('5v5', 'a')), defaultSlotBehaviors(presetTeam('5v5', 'b')),
   ]);
+  const [teamSquads, setTeamSquads] = useState<[SquadConfig[], SquadConfig[]]>(() => [
+    defaultSquadConfigs(), defaultSquadConfigs(),
+  ]);
   const bossSizeRef = useRef<BossTeamSize | null>(bossSize);
   const bossIdRef = useRef(bossId);
   const [activeSide, setActiveSide] = useState<0 | 1>(0);
@@ -109,6 +117,7 @@ export default function App() {
   const sessionRef = useRef<LockstepSession | TurnLockstepSession | null>(null);
   const teamsRef = useRef(teams);
   const teamBehaviorsRef = useRef(teamBehaviors);
+  const teamSquadsRef = useRef(teamSquads);
   const modeRef = useRef(mode);
   const mapRef = useRef(mapId);
   const rhythmRef = useRef(localRhythm);
@@ -117,6 +126,7 @@ export default function App() {
   onlineRef.current = online;
   teamsRef.current = teams;
   teamBehaviorsRef.current = teamBehaviors;
+  teamSquadsRef.current = teamSquads;
   modeRef.current = mode;
   mapRef.current = mapId;
   rhythmRef.current = localRhythm;
@@ -131,6 +141,7 @@ export default function App() {
     const nextTeams: [Build[], Build[]] = [presetTeam(next, 'a'), presetTeam(next, 'b')];
     setTeams(nextTeams);
     setTeamBehaviors([defaultSlotBehaviors(nextTeams[0]), defaultSlotBehaviors(nextTeams[1])]);
+    setTeamSquads([defaultSquadConfigs(), defaultSquadConfigs()]);
     setActiveSide(0);
   };
 
@@ -141,6 +152,7 @@ export default function App() {
     const playerTeam = bossPresetTeam(next);
     setTeams([playerTeam, []]);
     setTeamBehaviors([defaultSlotBehaviors(playerTeam), []]);
+    setTeamSquads([defaultSquadConfigs(), defaultSquadConfigs()]);
     setActiveSide(0);
   };
 
@@ -168,6 +180,10 @@ export default function App() {
       behaviors: {
         a: JSON.parse(JSON.stringify(teamBehaviorsRef.current[0])) as UnitBehaviorConfig[],
         b: bs ? [] : (JSON.parse(JSON.stringify(teamBehaviorsRef.current[1])) as UnitBehaviorConfig[]),
+      },
+      squads: {
+        a: JSON.parse(JSON.stringify(teamSquadsRef.current[0])) as SquadConfig[],
+        b: JSON.parse(JSON.stringify(teamSquadsRef.current[1])) as SquadConfig[],
       },
     });
     battleKey.current += 1;
@@ -199,6 +215,28 @@ export default function App() {
       key: battleKey.current, world, localTeam: 0, aiTeam: 1, rhythm, aiDifficulty: 'easy', tutorial: true,
       online: null, session: null, seed,
       matchLabel: '5v5 · Batalla de ejemplo', opponentLabel: 'IA fácil · guía interactiva',
+    });
+    setOnline(null);
+    setScreen('battle');
+  }, [stopSession]);
+
+  const startSquadExample = useCallback((rhythm: GameRhythm) => {
+    const example = squadKiteExample();
+    stopSession();
+    const world = new World({
+      mode: example.mode, mapId: example.mapId, seed: example.seed, maxDuration: example.maxDuration,
+      objective: example.objective,
+      teams: JSON.parse(JSON.stringify(example.teams)),
+      behaviors: JSON.parse(JSON.stringify(example.behaviors)),
+      squads: JSON.parse(JSON.stringify(example.squads)),
+      telegraph: { teams: [1], minDelay: 1.0 },
+    });
+    battleKey.current += 1;
+    setBattle({
+      key: battleKey.current, world, localTeam: 0, aiTeam: 1, rhythm, aiDifficulty: 'normal', tutorial: false,
+      exampleBattle: 'squad-kite', online: null, session: null, seed: example.seed,
+      matchLabel: SQUAD_KITEO_EXAMPLE_LABEL,
+      opponentLabel: 'IA · ' + SQUAD_KITEO_EXAMPLE_SUBTITLE + ' · semilla ' + example.seed,
     });
     setOnline(null);
     setScreen('battle');
@@ -346,7 +384,7 @@ export default function App() {
   if (screen === 'menu') {
     return (
       <>
-        <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
+        <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
         {manualModal}
         {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
       </>
@@ -449,6 +487,14 @@ export default function App() {
                   return copy;
                 });
               }}
+              squads={teamSquads}
+              onSetSquads={(side, list) => {
+                setTeamSquads((prev) => {
+                  const copy: [SquadConfig[], SquadConfig[]] = [prev[0], prev[1]];
+                  copy[side] = sanitizeSquadConfigs(list);
+                  return copy;
+                });
+              }}
             />
             <p className="lobby-footnote">
               Ambas plantillas y cualquier build personalizada se validan antes de empezar: ranuras, armas a dos manos, habilidades disponibles y soporte del intérprete. Las builds incompatibles no se pueden aplicar. En «Por turnos» cada jugador prepara órdenes y se resuelven 2,0 s de combate al finalizar.
@@ -475,7 +521,7 @@ export default function App() {
                   const oldDefault = defaultSlotBehavior(oldBuild).profileId;
                   const newDefault = defaultSlotBehavior(next);
                   if (cfg.profileId === oldDefault && newDefault.profileId !== oldDefault) {
-                    list[editing.index] = { ...newDefault, mode: cfg.mode };
+                    list[editing.index] = { ...newDefault, mode: cfg.mode, squadId: cfg.squadId, anchor: cfg.anchor };
                   }
                   return editing.side === 0 ? [list, b] : [a, list];
                 });
@@ -486,7 +532,7 @@ export default function App() {
         </div>
         {manualModal}
         {compareOpen && bossSize === null && (
-          <CompareModal mode={mode} mapId={mapId} teams={teams} behaviors={teamBehaviors} onClose={() => setCompareOpen(false)} objective={objective} objectiveTarget={objectiveTargetFor(objective)} />
+          <CompareModal mode={mode} mapId={mapId} teams={teams} behaviors={teamBehaviors} squads={teamSquads} onClose={() => setCompareOpen(false)} objective={objective} objectiveTarget={objectiveTargetFor(objective)} />
         )}
         {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
       </>
@@ -521,7 +567,9 @@ export default function App() {
 
   if (screen === 'battle' && battle) {
     const isOnline = !!battle.online;
-    const rematch = battle.tutorial ? () => startTutorial(battle.rhythm) : startLocalBattle;
+    const rematch = battle.tutorial ? () => startTutorial(battle.rhythm)
+      : battle.exampleBattle === 'squad-kite' ? () => startSquadExample(battle.rhythm)
+        : startLocalBattle;
     return (
       <>
         <BattleScreen
@@ -532,13 +580,14 @@ export default function App() {
           rhythm={battle.rhythm}
           aiDifficulty={battle.aiDifficulty}
           tutorial={battle.tutorial}
+          exampleBattle={battle.exampleBattle ?? null}
           online={battle.online}
           replayCommands={battle.replayCommands}
           matchLabel={battle.matchLabel}
           opponentLabel={battle.opponentLabel}
           onExit={exitBattle}
           onRematch={isOnline ? undefined : rematch}
-          rematchLabel={battle.tutorial ? 'Repetir ejemplo' : 'Revancha (nueva semilla)'}
+          rematchLabel={battle.tutorial ? 'Repetir ejemplo' : battle.exampleBattle === 'squad-kite' ? 'Repetir ejemplo de kiteo' : 'Revancha (nueva semilla)'}
           onOpenManual={() => setManualOpen(true)}
           onSeekReplay={seekReplay}
         />
@@ -549,7 +598,7 @@ export default function App() {
 
   return (
     <>
-      <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
+      <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
       {manualModal}
       {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
     </>

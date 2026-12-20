@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.6.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.7.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -42,6 +42,15 @@ Estado de partida: **v0.6.0** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 2. **Sprint B (jugabilidad)** — ✅ **completado**: pathfinding A* con suavizado alrededor de obstáculos y formación en bloque, cola de órdenes con `Mayús` (con cancelación por `S` y soporte en replays/online/turnos), posturas Agresiva/Defensiva/Mantener y prioridades (cercano/menos salud/sanador/jefe-héroe) con foco visible, y audio procedural WebAudio con silencio/volumen.
 3. **Sprint C (análisis avanzado + contenido)** — ✅ **completado**: timeline sincronizada con replay y heatmap, comparador A/B estadístico con informe exportable, dos mapas nuevos y modos de objetivo (Captura de puntos y Reliquia), y jefes con fases.
 4. **Sprint D (automatización y simulación programable)** — ✅ **completado**: autopiloto táctico determinista por unidad activado por defecto, perfiles por rol y personalizados con reglas avanzadas, intervención Auto/Manual en caliente, perfiles guardados con equipos, y soporte en tiempo real, turnos, PvP online, replays y comparador.
+5. **Sprint E (escuadrones y kiteo coordinado)** — ✅ **completado**: escuadrones 1–4 con centro/líder propios, ancla «mantenerse cerca de X» (escuadrón, unidad o punto con radio y reserva por tanque/sanador/centro), ciclo determinista Cargar → Retirar/Reagrupar → Cargar por cooldowns de habilidades clave, métricas `selfCoreReadyPct`/`squadReadyPct`/`anchorDist`, HUD y visualización del círculo de reagrupamiento, y batalla de ejemplo 20v20 guiada en portada.
+
+### Estado del Sprint E
+
+- [x] Escuadrones y anclas en `src/engine/squad.ts`, `World` y `AutopilotController`; comandos `behavior` con `squadId`, `anchor` y `anchorRadius`; timeline con eventos `squad` (🛡) y métricas de reglas nuevas.
+- [x] Editor **Escuadrones** (`SquadConfigModal`) y selectores de escuadrón/ancla/punto/radio en sala y batalla; HUD de escuadrones, círculo de reagrupamiento en el campo y detalle en ficha/hover/roster.
+- [x] Persistencia en equipos guardados, replays (import/export), comparador A/B y salas online (saneado/retransmisión de `squads` en servidor).
+- [x] Batalla de ejemplo **20v20 · Kiteo en escuadrones** con guía interactiva y `docs/examples/squads-example.json`; dos perfiles nuevos con reglas de cooldowns/ancla en `docs/examples/autopilot-profiles.json`.
+- [x] 8 tests nuevos en `tests/squad.test.ts`; total actual **145 tests en 20 archivos**; `e2e:features` ampliado con escuadrones, anclas, editor y ejemplo 20v20.
 
 ### Estado del Sprint D
 

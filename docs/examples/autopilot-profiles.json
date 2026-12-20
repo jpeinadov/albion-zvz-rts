@@ -226,6 +226,69 @@
           "action": { "priority": "boss" }
         }
       ]
+    },
+    {
+      "id": "custom:example-kiter-escuadron",
+      "name": "Kiter de escuadrón",
+      "description": "DPS a distancia pensado para el ciclo de kiteo de escuadrón: cuando sus habilidades clave se agotan o el escuadrón está recargando, amplía su kiteo y se repliega.",
+      "builtin": false,
+      "role": "ranged",
+      "stance": "defensive",
+      "priority": "lowestHp",
+      "positioning": "back",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 1,
+      "kiteRangePct": 55,
+      "retreatHpPct": 30,
+      "potionHpPct": 48,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-kiter-no-core",
+          "label": "Sin habilidades clave: kiteo máximo",
+          "enabled": true,
+          "condition": { "metric": "selfCoreReadyPct", "op": "<=", "value": 34 },
+          "action": { "kiteRangePct": 80, "retreatHpPct": 65 }
+        },
+        {
+          "id": "rule:example-kiter-squad-reloading",
+          "label": "Escuadrón recargando",
+          "enabled": true,
+          "condition": { "metric": "squadReadyPct", "op": "<", "value": 50 },
+          "action": { "positioning": "back", "kiteRangePct": 70 }
+        }
+      ]
+    },
+    {
+      "id": "custom:example-ancla-tanque",
+      "name": "Tanque anclado al escuadrón",
+      "description": "Tanque que vuelve a la formación si se aleja más de 10 m de su ancla y se repliega al 45 % de vida.",
+      "builtin": false,
+      "role": "tank",
+      "stance": "defensive",
+      "priority": "healer",
+      "positioning": "front",
+      "useAbilities": true,
+      "abilityKeys": { "q": true, "w": true, "e": true, "head": true, "armor": true, "shoes": true, "potion": true },
+      "minEnemiesForAoe": 2,
+      "kiteRangePct": 0,
+      "retreatHpPct": 30,
+      "potionHpPct": 45,
+      "healThresholdPct": 82,
+      "healCriticalPct": 60,
+      "dodgeTelegraphs": true,
+      "rules": [
+        {
+          "id": "rule:example-anchor-far",
+          "label": "Lejos del ancla",
+          "enabled": true,
+          "condition": { "metric": "anchorDist", "op": ">", "value": 10 },
+          "action": { "positioning": "front", "stance": "aggressive", "retreatHpPct": 45 }
+        }
+      ]
     }
   ]
 }

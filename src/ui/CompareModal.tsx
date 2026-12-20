@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Download, FileJson, Play, Scale, X } from 'lucide-react';
-import type { GameMode, ObjectiveKind, UnitBehaviorConfig } from '../engine/types';
+import type { GameMode, ObjectiveKind, SquadConfig, UnitBehaviorConfig } from '../engine/types';
 import type { Build } from '../engine/types';
 import { compareCsv, compareReportJson, compareTeams, type CompareResult } from '../engine/compare';
 import { ItemIcon } from './icons';
@@ -14,6 +14,7 @@ interface Props {
   objective?: ObjectiveKind;
   objectiveTarget?: number;
   behaviors?: [UnitBehaviorConfig[], UnitBehaviorConfig[]] | { a: UnitBehaviorConfig[]; b: UnitBehaviorConfig[] };
+  squads?: [SquadConfig[], SquadConfig[]];
 }
 
 function pct(part: number, total: number): string {
@@ -46,7 +47,7 @@ function TeamStrip({ builds, label }: { builds: Build[]; label: string }) {
   );
 }
 
-export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimination', objectiveTarget, behaviors }: Props) {
+export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimination', objectiveTarget, behaviors, squads }: Props) {
   const [iterations, setIterations] = useState(5);
   const [result, setResult] = useState<CompareResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,7 +60,8 @@ export function CompareModal({ mode, mapId, teams, onClose, objective = 'elimina
     window.setTimeout(() => {
       try {
         const behaviorOpts = behaviors ? (Array.isArray(behaviors) ? { a: behaviors[0], b: behaviors[1] } : behaviors) : undefined;
-        setResult(compareTeams({ mode, mapId, teams: { a: teams[0], b: teams[1] }, iterations, maxDuration: 120, objective, objectiveTarget, ...(behaviorOpts ? { behaviors: behaviorOpts } : {}) }));
+        const squadOpts = squads ? { a: squads[0], b: squads[1] } : undefined;
+        setResult(compareTeams({ mode, mapId, teams: { a: teams[0], b: teams[1] }, iterations, maxDuration: 120, objective, objectiveTarget, ...(behaviorOpts ? { behaviors: behaviorOpts } : {}), ...(squadOpts ? { squads: squadOpts } : {}) }));
       } finally {
         setBusy(false);
       }

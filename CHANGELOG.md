@@ -3,6 +3,23 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.7.0] — 2026-12-20
+
+Sprint E: escuadrones, anclas «mantenerse cerca de X» y ciclo de kiteo por cooldowns, con batalla de ejemplo 20v20 guiada.
+
+### Añadido
+- **Escuadrones (`squadId` `1`–`4`)**: `src/engine/squad.ts` define 4 escuadrones por defecto con nombre y ciclo de kiteo. Cada ranura pertenece a un escuadrón con centro, líder (primera unidad viva en orden de ranura), `readyPct` (% de habilidades clave listas) y `groupedPct` (% de vivas dentro del radio de reagrupamiento respecto al líder). El posicionamiento, kiteo, retirada y reagrupamiento del autopiloto usan el centro del escuadrón (con un solo escuadrón coincide con el del equipo).
+- **Ancla «mantenerse cerca de X» (`anchor`)**: tipo `none`, `squad` (centro del escuadrón), `unit` (ranura concreta del mismo equipo) o `point` (coordenadas fijas), con radio en metros. Fuera del radio el autopiloto prioriza volver al ancla; si la unidad ancla muere, reserva determinista al siguiente tanque o sanador del escuadrón y luego al centro. Editable en sala, en la ficha de batalla y mediante comando `behavior` (`squadId`, `anchor`, `anchorRadius`).
+- **Ciclo de kiteo por cooldowns**: `SquadKiteCycle` (`enabled`, `retreatBelowPct`, `engageAbovePct`, `regroupPct`, `rallyRadius`, `maxRetreatSec`, `coreKeys`). Director determinista en `World.updateSquadTactics()` (cada tick): `engage` → `regroup` si `readyPct < retreatBelowPct`; en `regroup` todo el escuadrón se repliega hacia su centro sin lanzar habilidades y vuelve a `engage` cuando `readyPct >= engageAbovePct` y `groupedPct >= regroupPct` (o vence `maxRetreatSec`). Transiciones registradas en log/timeline (`kind: 'squad'`, 🛡).
+- **Nuevas métricas de reglas**: `selfCoreReadyPct`, `squadReadyPct` y `anchorDist` evaluables en perfiles personalizados con las acciones existentes; nuevos ejemplos `Kiter de escuadrón` y `Tanque anclado al escuadrón`.
+- **UI**: `SquadConfigModal` (botón **Escuadrones** por equipo) para nombres, ciclo, umbrales, radio, tiempo y habilidades clave; selectores **Escuadrón** y **Ancla** (unidad/punto/radio) por tarjeta en la sala y en la ficha de batalla; **HUD de escuadrones** con estado, vivos, líder, % listas, % agrupados y barra de umbrales; círculo de reagrupamiento del líder y etiqueta de estado en el campo; indicador `E2` en roster y detalle en hover; marcador 🛡 en la timeline.
+- **Batalla de ejemplo 20v20 «Kiteo en escuadrones»**: disponible en **Batalla de ejemplo → Ejemplo de kiteo** (tiempo real o por turnos). Dos escuadrones por bando (Alfa 1–10, Bravo 11–20), tanque como ancla de sus compañeros (≤7 m) y ciclo de kiteo activo; guía interactiva de 5 pasos y documentación en `docs/examples/squads-example.json`.
+- **Persistencia y online**: escuadrones, anclas y ciclos viajan en equipos guardados (biblioteca local), replays (import/export), comparador A/B y salas online (el servidor sanea y retransmite `squads` en `create/join/setTeam/start`).
+- **Tests**: 8 tests nuevos en `tests/squad.test.ts` (normalización, comandos, anclas/reservas, métricas de cooldown/ancla, orden de regreso al ancla, ciclo coordinado + determinismo, ejemplo 20v20 y persistencia en equipos/replays/online + validación del JSON de ejemplo); total **145 tests en 20 archivos**. `e2e:features` ampliado con selectores de escuadrón/ancla, editor de escuadrones y ejemplo 20v20 guiado.
+
+### Documentación
+- `docs/AUTOPILOT.md` (nueva sección 11 y métricas), `docs/examples/README.md`, `docs/examples/autopilot-profiles.json` (8 perfiles), `docs/examples/squads-example.json`, `README.md`, `docs/MANUAL.md` (§9 y §20), manual in-app, `docs/DEVELOPMENT.md`, `docs/README.md`, `docs/PUBLISHING.md` y `docs/ROADMAP.md` (Sprint E completado).
+
 ## [0.6.1] — 2026-12-19
 
 Actualización y mejora de la documentación.

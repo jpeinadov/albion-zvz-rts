@@ -1,7 +1,8 @@
 import { MAPS } from './maps';
 import { sanitizeBehaviorConfigs, sanitizeBehaviorProfile, validateBehaviorProfile } from './behavior';
+import { sanitizeSquadConfigs } from './squad';
 import { validateBuild } from './builds';
-import type { BehaviorProfile, BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind, UnitBehaviorConfig } from './types';
+import type { BehaviorProfile, BossSpawnSpec, Build, Command, GameMode, GameRhythm, ObjectiveKind, SquadConfig, UnitBehaviorConfig } from './types';
 
 /**
  * Persistencia local (localStorage) y validación de equipos, builds y replays.
@@ -21,6 +22,8 @@ export interface SavedTeam {
   savedAt: number;
   builds: Build[];
   behaviors?: UnitBehaviorConfig[];
+  /** Configuración de escuadrones (nombres y ciclos de kiteo) del equipo. */
+  squads?: SquadConfig[];
 }
 
 export interface SavedBuild {
@@ -43,6 +46,8 @@ export interface ReplaySetup {
   objectiveTarget?: number;
   /** Comportamiento inicial por ranura de cada equipo (perfiles y modo Auto/Manual). */
   behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] };
+  /** Escuadrones y ciclos de kiteo por equipo. */
+  squads?: { a?: SquadConfig[]; b?: SquadConfig[] };
   rhythm: GameRhythm;
   matchLabel?: string;
   opponentLabel?: string;
@@ -122,22 +127,25 @@ export function loadSavedTeams(): SavedTeam[] {
     .map((t) => {
       const builds = t.builds.filter(isValidBuild).map(cloneBuildSafe);
       const behaviors = sanitizeBehaviorConfigs(t.behaviors, builds);
-      return { ...t, builds, ...(behaviors ? { behaviors } : {}) };
+      const squads = Array.isArray(t.squads) ? sanitizeSquadConfigs(t.squads) : undefined;
+      return { ...t, builds, ...(behaviors ? { behaviors } : {}), ...(squads ? { squads } : {}) };
     })
     .filter((t) => t.builds.length > 0)
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
-export function saveTeamToLibrary(name: string, mode: string, builds: Build[], behaviors?: UnitBehaviorConfig[]): SavedTeam | null {
+export function saveTeamToLibrary(name: string, mode: string, builds: Build[], behaviors?: UnitBehaviorConfig[], squads?: SquadConfig[]): SavedTeam | null {
   const clean = sanitizeBuilds(builds);
   if (!clean) return null;
   const teams = loadSavedTeams();
   const cleanBehaviors = behaviors ? sanitizeBehaviorConfigs(behaviors, clean) : undefined;
+  const cleanSquads = squads ? sanitizeSquadConfigs(squads) : undefined;
   const entry: SavedTeam = {
     id: 'team_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
     name: name.trim().slice(0, 48) || 'Equipo sin nombre',
     mode, savedAt: Date.now(), builds: clean.map((b) => ({ ...b, id: undefined })),
     ...(cleanBehaviors ? { behaviors: cleanBehaviors } : {}),
+    ...(cleanSquads ? { squads: cleanSquads } : {}),
   };
   const next = [entry, ...teams.filter((t) => t.name.toLowerCase() !== entry.name.toLowerCase())].slice(0, 24);
   return writeList(TEAM_STORAGE_KEY, next) ? entry : null;
@@ -261,6 +269,8 @@ export function parseReplayJson(text: string): SavedReplay {
     : [];
   const behaviorsA = s?.behaviors && typeof s.behaviors === 'object' ? sanitizeBehaviorConfigs(s.behaviors.a, a) : undefined;
   const behaviorsB = s?.behaviors && typeof s.behaviors === 'object' ? sanitizeBehaviorConfigs(s.behaviors.b, b) : undefined;
+  const squadsA = s?.squads && typeof s.squads === 'object' && Array.isArray(s.squads.a) ? sanitizeSquadConfigs(s.squads.a) : undefined;
+  const squadsB = s?.squads && typeof s.squads === 'object' && Array.isArray(s.squads.b) ? sanitizeSquadConfigs(s.squads.b) : undefined;
   return {
     id: typeof raw.id === 'string' ? raw.id : 'rep_' + Date.now().toString(36),
     name: typeof raw.name === 'string' ? raw.name.slice(0, 64) : 'Replay importado',
@@ -272,6 +282,7 @@ export function parseReplayJson(text: string): SavedReplay {
       telegraph: s.telegraph && typeof s.telegraph === 'object' && Array.isArray(s.telegraph.teams) ? { teams: s.telegraph.teams.filter((t: any) => t === 0 || t === 1), minDelay: Math.max(0, Math.min(5, Number(s.telegraph.minDelay) || 1)) } : undefined,
       ...(objective !== 'elimination' ? { objective, objectiveTarget } : {}),
       ...(behaviorsA || behaviorsB ? { behaviors: { ...(behaviorsA ? { a: behaviorsA } : {}), ...(behaviorsB ? { b: behaviorsB } : {}) } } : {}),
+      ...(squadsA || squadsB ? { squads: { ...(squadsA ? { a: squadsA } : {}), ...(squadsB ? { b: squadsB } : {}) } } : {}),
       matchLabel: typeof s.matchLabel === 'string' ? s.matchLabel : undefined,
       opponentLabel: typeof s.opponentLabel === 'string' ? s.opponentLabel : undefined,
     },

@@ -1,4 +1,4 @@
-import type { Build, Command, GameMode, GameRhythm, TeamId, UnitBehaviorConfig } from '../engine/types';
+import type { Build, Command, GameMode, GameRhythm, SquadConfig, TeamId, UnitBehaviorConfig } from '../engine/types';
 import { World } from '../engine/world';
 import { AutopilotController, autopilotOverridesFromCommands, autopilotTurnCommands } from '../engine/autopilot';
 import { clampTurnOrders } from '../engine/turnPlanning';
@@ -23,6 +23,8 @@ export interface StartPayload {
   teams: [Build[], Build[]];
   /** Perfiles/comportamiento inicial de cada lado (opcional en clientes antiguos). */
   behaviors?: [UnitBehaviorConfig[] | null, UnitBehaviorConfig[] | null];
+  /** Escuadrones y ciclos de kiteo de cada lado (opcional). */
+  squads?: [SquadConfig[] | null, SquadConfig[] | null];
   names: [string, string];
   yourSide: TeamId;
 }
@@ -33,6 +35,15 @@ function worldBehaviorsFromPayload(payload: StartPayload): { a?: UnitBehaviorCon
   const out: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } = {};
   if (Array.isArray(a)) out.a = a as UnitBehaviorConfig[];
   if (Array.isArray(b)) out.b = b as UnitBehaviorConfig[];
+  return out;
+}
+
+function worldSquadsFromPayload(payload: StartPayload): { a?: SquadConfig[]; b?: SquadConfig[] } | undefined {
+  if (!payload.squads) return undefined;
+  const [a, b] = payload.squads;
+  const out: { a?: SquadConfig[]; b?: SquadConfig[] } = {};
+  if (Array.isArray(a)) out.a = a;
+  if (Array.isArray(b)) out.b = b;
   return out;
 }
 
@@ -121,14 +132,14 @@ export class NetClient {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  createRoom(mode: GameMode, mapId: string, name: string, team: Build[], rhythm: GameRhythm = 'realtime', behaviors?: UnitBehaviorConfig[]): void {
-    this.send({ type: 'create', mode, mapId, rhythm, name, team, ...(behaviors ? { behaviors } : {}) });
+  createRoom(mode: GameMode, mapId: string, name: string, team: Build[], rhythm: GameRhythm = 'realtime', behaviors?: UnitBehaviorConfig[], squads?: SquadConfig[]): void {
+    this.send({ type: 'create', mode, mapId, rhythm, name, team, ...(behaviors ? { behaviors } : {}), ...(squads ? { squads } : {}) });
   }
-  joinRoom(code: string, name: string, team: Build[], behaviors?: UnitBehaviorConfig[]): void {
-    this.send({ type: 'join', code: code.trim().toUpperCase(), name, team, ...(behaviors ? { behaviors } : {}) });
+  joinRoom(code: string, name: string, team: Build[], behaviors?: UnitBehaviorConfig[], squads?: SquadConfig[]): void {
+    this.send({ type: 'join', code: code.trim().toUpperCase(), name, team, ...(behaviors ? { behaviors } : {}), ...(squads ? { squads } : {}) });
   }
-  setTeam(team: Build[], behaviors?: UnitBehaviorConfig[]): void {
-    this.send({ type: 'setTeam', team, ...(behaviors ? { behaviors } : {}) });
+  setTeam(team: Build[], behaviors?: UnitBehaviorConfig[], squads?: SquadConfig[]): void {
+    this.send({ type: 'setTeam', team, ...(behaviors ? { behaviors } : {}), ...(squads ? { squads } : {}) });
   }
   setConfig(mode: GameMode, mapId: string, rhythm: GameRhythm = 'realtime'): void {
     this.send({ type: 'config', mode, mapId, rhythm });
@@ -173,12 +184,14 @@ export class LockstepSession {
     this.localSide = payload.yourSide;
     this.remoteSide = (payload.yourSide === 0 ? 1 : 0) as TeamId;
     const behaviors = worldBehaviorsFromPayload(payload);
+    const squads = worldSquadsFromPayload(payload);
     this.world = candidate ?? new World({
       mode: payload.mode, mapId: payload.mapId, seed: payload.seed, maxDuration: 300,
       teams: { a: payload.teams[0], b: payload.teams[1] },
       // En PvP ambos bandos son rivales: las zonas de aviso se marcan para los dos.
       telegraph: { teams: [0, 1], minDelay: 1.0 },
       ...(behaviors ? { behaviors } : {}),
+      ...(squads ? { squads } : {}),
     });
     this.send = sendFrame;
     // Autopiloto determinista del lado local: genera sus órdenes una vez por trama.
@@ -283,12 +296,14 @@ export class TurnLockstepSession {
     this.localSide = payload.yourSide;
     this.remoteSide = (payload.yourSide === 0 ? 1 : 0) as TeamId;
     const behaviors = worldBehaviorsFromPayload(payload);
+    const squads = worldSquadsFromPayload(payload);
     this.world = candidate ?? new World({
       mode: payload.mode, mapId: payload.mapId, seed: payload.seed, maxDuration: 300,
       teams: { a: payload.teams[0], b: payload.teams[1] },
       // En PvP ambos bandos son rivales: las zonas de aviso se marcan para los dos.
       telegraph: { teams: [0, 1], minDelay: 1.0 },
       ...(behaviors ? { behaviors } : {}),
+      ...(squads ? { squads } : {}),
     });
     this.send = sendFrame;
   }

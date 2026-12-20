@@ -1,0 +1,60 @@
+{
+  "format": "albion-zvz-squad-example",
+  "version": 1,
+  "description": "Configuración de la batalla de ejemplo 20v20 «Kiteo en escuadrones». La app la carga desde la portada (Batalla de ejemplo → Ejemplo de kiteo) con las plantillas ZvZ de cada bloque; este JSON documenta los escuadrones, el ciclo de cooldowns y las anclas por ranura para replicarlos a mano en la sala.",
+  "mode": "20v20",
+  "mapId": "highland-crossing",
+  "seed": 202620,
+  "squads": [
+    {
+      "id": "1",
+      "name": "Escuadrón Alfa (kiteo)",
+      "slots": "1-10",
+      "kiteCycle": {
+        "enabled": true,
+        "retreatBelowPct": 66,
+        "engageAbovePct": 95,
+        "regroupPct": 80,
+        "rallyRadius": 7,
+        "maxRetreatSec": 10,
+        "coreKeys": ["q", "w", "e"]
+      }
+    },
+    {
+      "id": "2",
+      "name": "Escuadrón Bravo (kiteo)",
+      "slots": "11-20",
+      "kiteCycle": {
+        "enabled": true,
+        "retreatBelowPct": 60,
+        "engageAbovePct": 90,
+        "regroupPct": 75,
+        "rallyRadius": 7,
+        "maxRetreatSec": 11,
+        "coreKeys": ["q", "w", "e"]
+      }
+    }
+  ],
+  "slots": [
+    { "slot": 1, "squadId": "1", "role": "tank", "anchor": { "kind": "squad", "radius": 6 } },
+    { "slot": 2, "squadId": "1", "role": "healer", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 3, "squadId": "1", "role": "ranged", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 4, "squadId": "1", "role": "ranged", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 5, "squadId": "1", "role": "ranged", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 6, "squadId": "1", "role": "ranged", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 7, "squadId": "1", "role": "support", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 8, "squadId": "1", "role": "melee", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 9, "squadId": "1", "role": "melee", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 10, "squadId": "1", "role": "melee", "anchor": { "kind": "unit", "slot": 0, "radius": 7 } },
+    { "slot": 11, "squadId": "2", "role": "tank", "anchor": { "kind": "squad", "radius": 6 } },
+    { "slot": 12, "squadId": "2", "role": "healer", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 13, "squadId": "2", "role": "ranged", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 14, "squadId": "2", "role": "ranged", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 15, "squadId": "2", "role": "ranged", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 16, "squadId": "2", "role": "ranged", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 17, "squadId": "2", "role": "support", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 18, "squadId": "2", "role": "melee", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 19, "squadId": "2", "role": "melee", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } },
+    { "slot": 20, "squadId": "2", "role": "melee", "anchor": { "kind": "unit", "slot": 10, "radius": 7 } }
+  ]
+}

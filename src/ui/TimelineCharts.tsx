@@ -92,6 +92,7 @@ function markerGlyph(ev: TimelineEvent): string {
   if (ev.kind === 'bossPhase') return '♛';
   if (ev.kind === 'objective') return '⚑';
   if (ev.kind === 'behavior') return '⚙';
+  if (ev.kind === 'squad') return '🛡';
   return '✦';
 }
 

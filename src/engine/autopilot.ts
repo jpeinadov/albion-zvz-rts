@@ -2,6 +2,7 @@ import {
   cloneBehaviorProfile, defaultSlotBehavior, effectiveBehavior, getBuiltinBehaviorProfile,
   roleOfUnit, sanitizeBehaviorProfile,
 } from './behavior';
+import { resolveAnchor, squadConfigFor } from './squad';
 import { getSpell, rangeOf, targetKind } from './spellmath';
 import type { AbilityKey, BehaviorMode, BehaviorProfile, Command, TeamId, UnitState, Vec2 } from './types';
 import type { World } from './world';
@@ -35,6 +36,10 @@ interface ThinkContext {
   allyCenter: Vec2;
   enemyCenter: Vec2;
   escortCenter: Vec2;
+  /** Centro de cada escuadrón del equipo (clave: squadId). */
+  squadCenters: Record<string, Vec2>;
+  /** Centro de los sanadores de cada escuadrón. */
+  squadEscortCenters: Record<string, Vec2>;
 }
 
 const PRIMARY_ACTION_TYPES = new Set<Command['type']>(['move', 'attack', 'attackMove', 'cast', 'stop', 'hold']);
@@ -152,7 +157,29 @@ export class AutopilotController {
     const enemyCenter = centroid(enemies.map((e) => e.pos));
     const healers = allies.filter((a) => (a.behaviorProfile?.role ?? roleOfUnit(a)) === 'healer');
     const escortCenter = healers.length ? centroid(healers.map((a) => a.pos)) : allyCenter;
-    return { allies, enemies, allyCenter, enemyCenter, escortCenter };
+    const squads = new Map<string, UnitState[]>();
+    for (const ally of allies) {
+      const id = ally.squadId || '1';
+      if (!squads.has(id)) squads.set(id, []);
+      squads.get(id)!.push(ally);
+    }
+    const squadCenters: Record<string, Vec2> = {};
+    const squadEscortCenters: Record<string, Vec2> = {};
+    for (const [id, list] of squads) {
+      const center = centroid(list.map((a) => a.pos));
+      squadCenters[id] = center;
+      const squadHealers = list.filter((a) => (a.behaviorProfile?.role ?? roleOfUnit(a)) === 'healer');
+      squadEscortCenters[id] = squadHealers.length ? centroid(squadHealers.map((a) => a.pos)) : center;
+    }
+    return { allies, enemies, allyCenter, enemyCenter, escortCenter, squadCenters, squadEscortCenters };
+  }
+
+  private centerFor(unit: UnitState, ctx: ThinkContext): Vec2 {
+    return ctx.squadCenters[unit.squadId] ?? ctx.allyCenter;
+  }
+
+  private escortFor(unit: UnitState, ctx: ThinkContext): Vec2 {
+    return ctx.squadEscortCenters[unit.squadId] ?? ctx.escortCenter;
   }
 
   /** Tick en tiempo real: aplica los comandos directamente al mundo. */
@@ -238,10 +265,11 @@ export class AutopilotController {
   private thinkUnit(unit: UnitState, eff: BehaviorProfile, ctx: ThinkContext): void {
     this.ensureTactics(unit, eff);
     const hpFrac = unit.hp / Math.max(1, this.world.effectiveMaxHealth(unit));
+    const center = this.centerFor(unit, ctx);
 
     // Esquivar zonas de aviso enemigas (telegraphs) tiene prioridad.
     if (eff.dodgeTelegraphs) {
-      const fallback = dist(ctx.allyCenter, unit.pos) > 0.1 ? norm(sub(ctx.allyCenter, unit.pos)) : { x: unit.team === 0 ? 1 : -1, y: 0 };
+      const fallback = dist(center, unit.pos) > 0.1 ? norm(sub(center, unit.pos)) : { x: unit.team === 0 ? 1 : -1, y: 0 };
       const escape = this.findTelegraphEscape(unit, fallback);
       if (escape) {
         this.orderMove(unit, escape, false);
@@ -252,6 +280,23 @@ export class AutopilotController {
     // Poción automática.
     if (eff.useAbilities && eff.abilityKeys.potion && eff.potionHpPct > 0 && hpFrac * 100 <= eff.potionHpPct && this.ready(unit, 'potion')) {
       if (this.cast(unit, 'potion', unit, unit.pos, ctx.enemies)) return;
+    }
+
+    // Ciclo de kiteo del escuadrón: en reagrupamiento todo el escuadrón se retira
+    // junto hasta recuperar los cooldowns y reagruparse; no lanza habilidades.
+    const cycle = squadConfigFor(this.world, unit.team, unit.squadId).kiteCycle;
+    if (cycle.enabled && this.world.getSquadTacticState(unit.team, unit.squadId) === 'regroup') {
+      const nearest = this.nearestEnemy(unit, ctx.enemies);
+      const dest = this.retreatPos(unit, ctx, nearest, center, Math.max(4.5, cycle.rallyRadius));
+      this.orderMove(unit, dest, false);
+      return;
+    }
+
+    // Anclaje «mantenerse cerca de X»: fuera del radio, volver al ancla tiene prioridad.
+    const anchor = resolveAnchor(this.world, unit);
+    if (anchor && dist(unit.pos, anchor.pos) > unit.anchor.radius + 1e-6) {
+      this.orderMove(unit, anchor.pos, false);
+      return;
     }
 
     if (eff.role === 'healer') this.thinkHealer(unit, eff, ctx, hpFrac);
@@ -426,11 +471,14 @@ export class AutopilotController {
     return this.cast(unit, key, focus, focus.pos, ctx.enemies);
   }
 
-  private retreatPos(unit: UnitState, ctx: ThinkContext, nearest: UnitState | null): Vec2 {
-    const away = nearest && dist(unit.pos, nearest.pos) > 0.05
-      ? norm(sub(unit.pos, nearest.pos))
-      : dist(ctx.allyCenter, unit.pos) > 0.05 ? norm(sub(unit.pos, ctx.allyCenter)) : { x: unit.team === 0 ? -1 : 1, y: 0 };
-    const dest = { x: ctx.allyCenter.x + away.x * 4.5, y: ctx.allyCenter.y + away.y * 4.5 };
+  private retreatPos(unit: UnitState, ctx: ThinkContext, nearest: UnitState | null, center?: Vec2, spread = 4.5): Vec2 {
+    const ref = center ?? this.centerFor(unit, ctx);
+    const away = dist(ctx.enemyCenter, ref) > 0.05
+      ? norm(sub(ref, ctx.enemyCenter))
+      : nearest && dist(unit.pos, nearest.pos) > 0.05
+        ? norm(sub(unit.pos, nearest.pos))
+        : dist(ref, unit.pos) > 0.05 ? norm(sub(unit.pos, ref)) : { x: unit.team === 0 ? -1 : 1, y: 0 };
+    const dest = { x: ref.x + away.x * spread, y: ref.y + away.y * spread };
     return this.world.clampToMap(dest);
   }
 
@@ -439,6 +487,8 @@ export class AutopilotController {
     const critical = this.lowestAlly(ctx.allies, eff.healCriticalPct / 100);
     const nearest = this.nearestEnemy(unit, ctx.enemies);
     const close = ctx.enemies.filter((e) => this.world.isTargetable(e) && dist(e.pos, unit.pos) <= 10);
+    const center = this.centerFor(unit, ctx);
+    const escortCenter = this.escortFor(unit, ctx);
 
     if (eff.useAbilities) {
       const keys: AbilityKey[] = ['e', 'w', 'q', 'head', 'armor', 'shoes'];
@@ -486,11 +536,11 @@ export class AutopilotController {
       this.orderMove(unit, this.retreatPos(unit, ctx, nearest), false);
       return;
     }
-    let dest: Vec2 = { x: ctx.allyCenter.x + (this.team === 0 ? -3.2 : 3.2), y: ctx.allyCenter.y };
-    if (eff.positioning === 'escort') dest = { x: ctx.escortCenter.x + (this.team === 0 ? -2.2 : 2.2), y: ctx.escortCenter.y + 1.5 };
+    let dest: Vec2 = { x: center.x + (this.team === 0 ? -3.2 : 3.2), y: center.y };
+    if (eff.positioning === 'escort') dest = { x: escortCenter.x + (this.team === 0 ? -2.2 : 2.2), y: escortCenter.y + 1.5 };
     if (nearest && dist(nearest.pos, unit.pos) < 5.5) {
       const away = norm(sub(unit.pos, nearest.pos));
-      dest = { x: ctx.allyCenter.x + away.x * 4.8, y: ctx.allyCenter.y + away.y * 4.8 };
+      dest = { x: center.x + away.x * 4.8, y: center.y + away.y * 4.8 };
     }
     this.orderMove(unit, this.world.clampToMap(dest), false);
   }
@@ -525,19 +575,21 @@ export class AutopilotController {
     }
 
     const attackRange = this.world.getAttackRange(unit);
+    const center = this.centerFor(unit, ctx);
+    const escortCenter = this.escortFor(unit, ctx);
     if ((eff.positioning === 'back' || eff.positioning === 'escort') && eff.kiteRangePct > 0 && nearest) {
       if (dist(nearest.pos, unit.pos) < Math.max(3.5, attackRange * (eff.kiteRangePct / 100))) {
         const away = norm(sub(unit.pos, nearest.pos));
-        const center = eff.positioning === 'escort' ? ctx.escortCenter : ctx.allyCenter;
-        const dest = this.world.clampToMap({ x: center.x + away.x * 5, y: center.y + away.y * 5 });
+        const ref = eff.positioning === 'escort' ? escortCenter : center;
+        const dest = this.world.clampToMap({ x: ref.x + away.x * 5, y: ref.y + away.y * 5 });
         this.orderMove(unit, dest, false);
         return;
       }
     }
     if (eff.positioning === 'escort') {
-      if (dist(unit.pos, ctx.escortCenter) > 4.5) {
-        const dir = dist(ctx.escortCenter, unit.pos) > 0.05 ? norm(sub(ctx.escortCenter, unit.pos)) : { x: 0, y: 0 };
-        const dest = this.world.clampToMap({ x: ctx.escortCenter.x - dir.x * 2.5, y: ctx.escortCenter.y - dir.y * 2.5 });
+      if (dist(unit.pos, escortCenter) > 4.5) {
+        const dir = dist(escortCenter, unit.pos) > 0.05 ? norm(sub(escortCenter, unit.pos)) : { x: 0, y: 0 };
+        const dest = this.world.clampToMap({ x: escortCenter.x - dir.x * 2.5, y: escortCenter.y - dir.y * 2.5 });
         this.orderMove(unit, dest, false);
         return;
       }

@@ -46,7 +46,7 @@ Tres acciones principales:
 
 1. **Preparar batalla contra la IA**: sala de preparación para elegir formato PvP (5v5, 10v10, 20v20) o encuentro PvE contra jefe (1vBoss, 5vBoss, 10vBoss, 20vBoss), escenario, ritmo, composiciones y empezar contra la IA.
 2. **Duelo PvP online**: crear o unirse a una sala privada de dos jugadores.
-3. **Batalla de ejemplo**: tutorial guiado contra una IA fácil, en tiempo real o por turnos.
+3. **Batallas de ejemplo**: tutorial 5v5 y ejemplo 20v20 **Kiteo en escuadrones**.
 
 En la barra superior están **Replays** (partidas locales grabadas, importar/exportar JSON), **Manual de instrucciones** y **Datos y fidelidad** (fuente, cobertura de hechizos, fórmulas y límites).
 
@@ -233,13 +233,22 @@ Los dos bandos preparan sus órdenes en paralelo y las ejecutan a la vez. Durant
 - Los sanadores curan al aliado más débil dentro de su rango; es útil ordenar curación antes de que termine la pelea.
 - Concéntrate en un objetivo: la resiliencia por foco reduce el daño cuando muchos atacantes distintos golpean al mismo objetivo, pero un foco coordinado con CC suele eliminar a un sanador enemigo antes de que cure.
 
-## 9. Batalla de ejemplo (tutorial)
+## 9. Batallas de ejemplo
 
-### Cómo entrar
+### Tutorial básico 5v5
 
 1. Pulsa **Batalla de ejemplo** en la portada.
-2. Elige **Tiempo real** o **Por turnos**.
+2. Elige **Tiempo real** o **Por turnos** en la sección del tutorial básico.
 3. Se carga automáticamente: 5v5, Paso de las Tierras Altas, semilla fija 2026, equipo Azul = plantilla ZvZ, equipo Rojo = plantilla ZvZ controlada por una IA fácil.
+
+### Ejemplo 20v20 «Kiteo en escuadrones»
+
+En el mismo diálogo, la sección **20 vs 20 · Kiteo en escuadrones** carga un ejemplo con dos escuadrones independientes por bando (Alfa en ranuras 1–10, Bravo en 11–20) y el autopiloto activo. Sirve para aprender las funciones nuevas:
+
+- **Ancla**: el tanque de cada escuadrón es el ancla de sus compañeros (≤7 m); el tanque se ancla al centro del escuadrón (≤6 m).
+- **Ciclo de kiteo por cooldowns**: cuando las habilidades clave Q/W/E listas del escuadrón bajan del umbral, todo el escuadrón se retira a reagruparse; cuando vuelven a estar listas y el bloque está agrupado, todos cargan a la vez.
+- **HUD de escuadrones** (arriba a la derecha): estado *Cargando/Reagrupando*, vivos, líder, % de habilidades listas y % agrupados, con una barra y umbrales. En el campo se dibuja el círculo de reagrupamiento del líder.
+- **Guía interactiva de 5 pasos**: seleccionar una unidad, mirar el HUD, observar una retirada coordinada, ver la vuelta a cargar y probar a cambiar **Escuadrón**, **Ancla** o **Control** en caliente (o `G`).
 
 ### IA fácil
 
@@ -391,7 +400,7 @@ En el `localStorage` del navegador. Se borran si limpias los datos del sitio. Lo
 - Resultado: porcentaje de victorias, empates y tasa por bando, y una tabla de medias ± desviación estándar (muestral, n−1) de daño, DPS, curación, HPS, daño recibido, DTPS, supervivientes, supervivencia media (tiempo vivo), tiempo medio de muerte, lanzamientos de habilidad, overheal y escudos absorbidos. Incluye una prueba de significancia aproximada (z bilateral sobre la diferencia de victorias A−B por semilla, con IC 95 % y valor p; se marca como significativa si p < 0,05) y exportación del informe en CSV (una fila por semilla + resúmenes + significancia) o JSON (configuración, agregados, desviaciones, significancia y partidas). Los equipos no se modifican.
 
 ### Replays, exportación y análisis
-- Las batallas locales contra IA (incluidos los encuentros contra jefes, pero no el tutorial ni las reproducciones) se graban automáticamente al terminar: configuración inicial (modo, mapa, objetivo, semilla, equipos, jefes y **comportamientos Auto/Manual + perfiles por ranura**) + todas las órdenes aplicadas con su tick (jugador, IA y autopiloto, incluidos los comandos `behavior`) + resultado.
+- Las batallas locales contra IA (incluidos los encuentros contra jefes y el ejemplo de escuadrones, pero no el tutorial ni las reproducciones) se graban automáticamente al terminar: configuración inicial (modo, mapa, objetivo, semilla, equipos, jefes, **comportamientos Auto/Manual + perfiles**, **escuadrones y anclas por ranura**) + todas las órdenes aplicadas con su tick (jugador, IA y autopiloto, incluidos los comandos `behavior`) + resultado.
 - En la portada, **Replays** lista las últimas partidas grabadas. Puedes **Ver replay**, **Descargar JSON**, **Eliminar** o **Importar replay JSON** (se valida el modo, mapa, semilla, equipos y comandos; los replays antiguos sin objetivo se cargan como Eliminación). La lista muestra el objetivo y la puntuación de objetivo del resultado.
 - Durante la reproducción se crea un mundo nuevo con la misma semilla y se reaplican las órdenes en su tick exacto: el resultado es idéntico al original. Se muestra la etiqueta «Repetición · N órdenes», se puede pausar con `Espacio` y cambiar la velocidad con el botón 1×/2×; las órdenes manuales están desactivadas. La línea de tiempo sincronizada permite arrastrar el deslizador de repetición o pulsar un marcador para reconstruir el mundo aplicando las órdenes grabadas hasta ese tick y continuar la reproducción desde ahí; la pausa se mantiene al saltar.
 - En la pantalla de resultados: **Descargar replay** (JSON con setup, órdenes y resultado), **Exportar CSV** (equipo, unidad, daño, curación, daño recibido, bajas, estado y objetivo, más fila de resultado), **Informe JSON** (configuración, resultado, resumen, línea de tiempo, eventos y heatmap) y **Exportar imagen** (captura PNG cenital). El resultado incluye la línea de tiempo postpartida y, en modos de objetivo, la puntuación de puntos o reliquias en el marcador y en el motivo. Un replay no ofrece «Revancha»; puedes volver al menú o abrirlo de nuevo desde «Replays».
@@ -513,7 +522,7 @@ El simulador usa los campos del cliente y los mide en ticks fijos de 0,05 s (las
 
 ## 20. Autopiloto táctico y perfiles de comportamiento
 
-> Guía ampliada con recetas paso a paso, ejemplos y solución de problemas: [`AUTOPILOT.md`](AUTOPILOT.md) · Perfiles de ejemplo validados: [`examples/autopilot-profiles.json`](examples/autopilot-profiles.json).
+> Guía ampliada con recetas paso a paso, ejemplos, escuadrones y solución de problemas: [`AUTOPILOT.md`](AUTOPILOT.md) · Perfiles de ejemplo validados: [`examples/autopilot-profiles.json`](examples/autopilot-profiles.json) · Ejemplo de escuadrones: [`examples/squads-example.json`](examples/squads-example.json).
 
 ### Qué es
 - Cada unidad tiene un **modo de control** (`Auto` o `Manual`) y un **perfil de comportamiento**. Por defecto todas las unidades arrancan en **Auto** con el perfil de su rol (el tutorial de ejemplo empieza en Manual para que la guía tenga sentido; se puede activar Auto cuando quieras).
@@ -536,12 +545,20 @@ El simulador usa los campos del cliente y los mide en ticks fijos de 0,05 s (las
 - Pulsa **Perfiles** en la cabecera de cualquier equipo editable de la sala. A la izquierda aparecen los perfiles integrados (solo lectura) y los personalizados; a la derecha el editor.
 - **Nuevo** crea un perfil personalizado; **Duplicar como personalizado** copia un integrado o personalizado para editarlo; **Eliminar** borra un personalizado; **Descartar** descarta un borrador.
 - Datos básicos editables: nombre, rol base, postura, prioridad, posicionamiento (delante, detrás, mantener, escoltar), poción si vida ≤ %, retirada si vida < %, curación si vida del aliado < %, curación crítica, mínimo de enemigos para AoE, kiteo (% del alcance), usar habilidades, esquivar telegraphs y ranuras de habilidad permitidas (Q/W/E/D/R/F/1).
-- **Reglas avanzadas**: añade reglas con **Añadir regla**. Cada regla tiene etiqueta, casilla «Activa», condición (`Siempre`, vida propia %, energía propia %, vida del aliado más herido %, tiempo de combate, enemigos en rango con radio en metros, aliados en rango, % de aliados/enemigos vivos) con operador `<`, `<=`, `>`, `>=` o `==` y valor, y acciones opcionales que sobrescriben postura, prioridad, posicionamiento, uso de habilidades, esquiva, retirada, poción, curación, mínimo AoE o kiteo. Las reglas se evalúan en orden sobre el perfil base; solo las activas que se cumplen se aplican.
+- **Reglas avanzadas**: añade reglas con **Añadir regla**. Cada regla tiene etiqueta, casilla «Activa», condición (`Siempre`, vida propia %, energía propia %, vida del aliado más herido %, tiempo de combate, enemigos en rango con radio en metros, aliados en rango, % de aliados/enemigos vivos, % de habilidades clave listas propias, % de habilidades clave listas del escuadrón o distancia al ancla) con operador `<`, `<=`, `>`, `>=` o `==` y valor, y acciones opcionales que sobrescriben postura, prioridad, posicionamiento, uso de habilidades, esquiva, retirada, poción, curación, mínimo AoE o kiteo. Las reglas se evalúan en orden sobre el perfil base; solo las activas que se cumplen se aplican.
 - Los perfiles personalizados se guardan en `localStorage` (`albion-zvz-behaviors-v1`) y se incluyen como instantánea en los equipos guardados y en los replays, de modo que siguen funcionando aunque el perfil se edite o elimine después. Los equipos antiguos sin comportamientos se alinean con los perfiles por rol.
+
+### Escuadrones, anclas y ciclo de kiteo por cooldowns
+
+- Cada equipo se divide en hasta **4 escuadrones** (`1`–`4`); cada uno tiene su propio centro, líder (primera unidad viva), posicionamiento, kiteo, retirada y % de habilidades clave listas. En 20v20 puedes hacer dos grupos de kiteo independientes (ranuras 1–10 y 11–20).
+- Cada tarjeta de ranura de la sala tiene selectores **Escuadrón** y **Ancla**: sin ancla, centro del escuadrón, seguir a una unidad concreta (con número de ranura) o punto fijo (X/Y), siempre con **radio** en metros. Si la unidad sale del radio, el autopiloto prioriza volver al ancla; si la unidad ancla muere, se usa el siguiente tanque o sanador del escuadrón y luego su centro. En batalla tienes los mismos selectores **Escuadrón / Ancla** en la ficha de la unidad seleccionada y el comando `behavior` resultante se graba en replays y online.
+- El botón **Escuadrones** de la cabecera del equipo abre el editor por escuadrón: nombre, activar ciclo de kiteo, retirarse si habilidades clave listas < %, volver a cargar si listas ≥ %, % agrupado mínimo, radio de reagrupamiento, tiempo máximo reagrupando y habilidades clave monitorizadas (Q/W/E/D/R/F/1).
+- **Director determinista**: en cada tick calcula `readyPct` y `groupedPct`; en *Cargando* pasa a *Reagrupando* por debajo del umbral de retirada; en *Reagrupando* todo el escuadrón se mueve junto alrededor de su centro sin lanzar habilidades y vuelve a *Cargando* cuando se alcanza el umbral de carga y el agrupamiento mínimo (o vence el tiempo máximo). Las transiciones se registran en log y timeline (🛡) y se ven en el HUD de escuadrones.
+- Los escuadrones, anclas y ciclos se guardan con el equipo (biblioteca local), los replays y las salas online; el comparador A/B también los respeta.
 
 ### Cada modo
 - **Tiempo real local**: tu equipo y el rival (IA) usan el autopiloto para sus unidades Auto; los jefes usan su IA propia y el tutorial usa la IA fácil. Puedes pausar, acelerar 2× e intervenir cuando quieras.
 - **Por turnos**: al finalizar el turno, las unidades Auto reciben una acción planificada según su perfil; las unidades con orden manual o cambio a Manual en la cola quedan excluidas del plan automático. Los comandos de comportamiento no consumen la acción del turno y se aplican antes que las acciones.
 - **PvP online**: cada cliente ejecuta el autopiloto de su lado y añade sus órdenes a la trama lockstep (tiempo real) o al plan de turno (WEGO). El servidor valida y retransmite también los comportamientos iniciales; ambos clientes aplican las mismas órdenes y cambios de comportamiento.
 - **Replays**: se guardan los comportamientos iniciales (perfiles y modos) y los comandos `behavior`/órdenes del autopiloto; la reproducción solo reaplica lo grabado, sin ejecutar autopiloto nuevo, y produce el mismo resultado.
-- **Comparador A/B**: usa el autopiloto táctico con los perfiles y modos Auto/Manual de ambos equipos; útil para enfrentar composiciones y programas de comportamiento.
+- **Comparador A/B**: usa el autopiloto táctico con los perfiles, modos Auto/Manual y escuadrones/anclas de ambos equipos; útil para enfrentar composiciones y programas de comportamiento.

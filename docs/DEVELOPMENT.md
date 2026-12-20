@@ -38,7 +38,7 @@ npm start             # http://127.0.0.1:8877 (estáticos de dist/ + WebSocket e
 | `npm run data:update` | `data:sync` + `data:build` |
 | `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (jefes, iconos locales, cambiaformas y 266 builds comunitarias adaptadas) |
 | `npm run builds:import` / `builds:refresh` | Importa/actualiza las builds de `xescugc/albion-builds` fijadas en `data/albion-builds.lock.json` / al último commit de `main` y regenera `data/generated/community-builds.json` |
-| `npm test` | 137 tests (fórmulas, builds, combate, determinismo, turnos, jefes y fases, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos documentados, QoL y batería de balance) |
+| `npm test` | 145 tests (fórmulas, builds, combate, determinismo, turnos, jefes y fases, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos documentados, escuadrones/anclas/kiteo por cooldowns, QoL y batería de balance) |
 | `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Baterías automáticas de batallas y balance (ver [`BALANCE.md`](BALANCE.md)) |
 | `npm run validate` | `data:check` + typecheck + tests + build (lo que ejecuta CI) |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets en `release/` con runtime Node incluido |
@@ -86,6 +86,7 @@ Separación clave: **el motor (`src/engine`) no depende de React**. `World` reci
 - **Combate**: fórmulas de `stats.ts`/`spellmath.ts`/`world.ts` a partir del dataset T7; el intérprete de hechizos ejecuta nodos del cliente (daño, curación, escudos, CC, buffs/debuffs, DoT/HoT, combos `multispell`, eventos activos, cambiaformas, telegráficos, enlaces, resurrección, etc.). Detalle y aproximaciones en [`FIDELITY.md`](FIDELITY.md).
 - **IA clásica** (`ai.ts`): controlador de equipo por heurísticas (objetivos, curación, habilidades, kiteo). Se usa en la batería de balance y en el tutorial; en partidas locales normales el rival usa el autopiloto táctico.
 - **Autopiloto táctico** (`autopilot.ts` + `behavior.ts`): controlador por unidad para unidades en modo Auto; perfiles integrados/personalizados, evaluación de reglas avanzadas, esquiva de telegráficos, poción, curación, habilidades y movimiento. Emite comandos normales y `behavior`; nunca usa información oculta. Guía completa en [`AUTOPILOT.md`](AUTOPILOT.md).
+- **Escuadrones y anclas** (`squad.ts` + `World` + `autopilot.ts`): cada ranura tiene `squadId` (`1`–`4`) y `anchor` (`none`/`squad`/`unit`/`point` con radio). Cada escuadrón tiene centro, líder, `readyPct` (habilidades clave `coreKeys` listas) y `groupedPct` (unidades dentro del radio de reagrupamiento). `World.updateSquadTactics()` es un director determinista que cambia el estado compartido `engage`/`regroup` por escuadrón según `retreatBelowPct`, `engageAbovePct`, `regroupPct` y `maxRetreatSec`, registra eventos `squad` y el autopiloto repliega a todo el escuadrón en `regroup` (sin lanzar habilidades) o vuelve al ancla si sale de su radio. Configuración (`squads`) y anclas viajan en equipos, replays, comparador y salas online; UI en `TeamBuilder`/`SquadConfigModal`/`BattleScreen`.
 - **Modos de juego**: local tiempo real (pausa/2×), local por turnos WEGO (40 ticks = 2,0 s; una acción por unidad y turno; las unidades Auto reciben un plan de turno mediante `autopilotTurnCommands`), PvP online (lockstep de 100 ms en tiempo real; WEGO en turnos) y PvE contra jefes (`BossAIController` + `world.ts`).
 - **Objetivos**: eliminación clásica, Captura de puntos y Reliquia; estado determinista en `World`, visible en HUD, resultado, replays y CSV.
 - **Red**: `NetClient` gestiona salas por WebSocket; `server/index.mjs` solo valida equipos/comportamientos y retransmite mensajes, sin lógica de combate. En online cada cliente calcula las órdenes de su autopiloto y las envía en su trama/plan; los comportamientos iniciales viajan en el `start`. Protocolo en [`PVP_PROTOCOL.md`](PVP_PROTOCOL.md).
@@ -110,11 +111,11 @@ npm run validate
 ### Unitarias / simulación
 
 ```bash
-npm test              # 137 tests en 19 archivos
+npm test              # 145 tests en 20 archivos
 npx vitest run tests/autopilot.test.ts
 ```
 
-Cubren fórmulas, builds, validación del dataset, combate, determinismo, turnos, jefes y fases, mecánicas avanzadas, telegráficos, tipos de objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen DPS/HPS/DTPS/overheal/escudos, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico y autopiloto (perfiles, reglas avanzadas, determinismo, turnos, online, guardado, replays, comparador y ejemplos JSON documentados).
+Cubren fórmulas, builds, validación del dataset, combate, determinismo, turnos, jefes y fases, mecánicas avanzadas, telegráficos, tipos de objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen DPS/HPS/DTPS/overheal/escudos, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico, autopiloto (perfiles, reglas avanzadas, determinismo, turnos, online, guardado, replays, comparador y ejemplos JSON documentados) y escuadrones (normalización, comandos de ancla/escuadrón, reservas de ancla, métricas de cooldowns/ancla, ciclo coordinado, ejemplo 20v20 determinista, guardado en equipos/replays/online y validación de `docs/examples/squads-example.json`).
 
 ### Batería de batallas y balance
 
@@ -131,7 +132,7 @@ Detalle de opciones y salida en [`BALANCE.md`](BALANCE.md). La batería usa la I
 ### Validación completa y build
 
 ```bash
-npm run validate      # data:check + typecheck + 137 tests + build
+npm run validate      # data:check + typecheck + 145 tests + build
 ```
 
 ### E2E con Chrome real
@@ -147,7 +148,7 @@ npm run e2e:turns     # manual + tutorial por turnos + PvP online por turnos
 npm run e2e:online    # dos pestañas reales jugando PvP online
 ```
 
-`e2e:features` comprueba además que el autopiloto está activo por defecto, el cambio Auto/Manual, el editor de perfiles con reglas avanzadas guardadas con el equipo, el cambio de perfil en caliente y el atajo `G`. Usa `CHROME_PATH` si Chrome no está en la ruta por defecto de macOS; en Linux/CI suele ser `/usr/bin/google-chrome`.
+`e2e:features` comprueba además que el autopiloto está activo por defecto, el cambio Auto/Manual, el editor de perfiles con reglas avanzadas guardadas con el equipo, el cambio de perfil en caliente, el atajo `G`, los selectores de Escuadrón/Ancla, el editor de escuadrones con ciclo de kiteo, el ejemplo 20v20 guiado (HUD de escuadrones, retirada/reagrupamiento y cambio de ancla en caliente). Usa `CHROME_PATH` si Chrome no está en la ruta por defecto de macOS; en Linux/CI suele ser `/usr/bin/google-chrome`.
 
 ### CI y releases
 

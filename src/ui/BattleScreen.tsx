@@ -6,7 +6,8 @@ import { AutopilotController, autopilotTurnCommands } from '../engine/autopilot'
 import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
 import { builtinBehaviorProfiles, cloneBehaviorProfile } from '../engine/behavior';
-import type { AbilityKey, BehaviorMode, BehaviorProfile, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
+import { ANCHOR_KIND_LABELS, defaultAnchor, resolveAnchor, sanitizeAnchor, SQUAD_IDS } from '../engine/squad';
+import type { AbilityKey, BehaviorAnchor, BehaviorMode, BehaviorProfile, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
 import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
@@ -61,6 +62,8 @@ export interface TutorialFlags {
   q: boolean;
   e: boolean;
   potion: boolean;
+  /** Ejemplo de escuadrones: el jugador cambió control, ancla o escuadrón. */
+  change: boolean;
 }
 
 const TUTORIAL_STEPS: Array<{ key: keyof TutorialFlags | 'win'; label: string; hint: string }> = [
@@ -80,6 +83,8 @@ interface Props {
   rhythm?: GameRhythm;
   aiDifficulty?: 'normal' | 'easy';
   tutorial?: boolean;
+  /** Batalla de ejemplo guiada adicional (p. ej. 'squad-kite'). */
+  exampleBattle?: 'squad-kite' | null;
   online?: BattleOnlineBridge | null;
   /** Órdenes grabadas para reproducir una partida determinista. */
   replayCommands?: Command[];
@@ -123,8 +128,9 @@ function UnitPortrait({ unit, size }: { unit: UnitState; size: number }) {
   return <ItemIcon id={unit.build.weapon} size={size} />;
 }
 
-export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', aiDifficulty = 'normal', tutorial = false, online, replayCommands, matchLabel, opponentLabel, onExit, onRematch, rematchLabel = 'Revancha', onOpenManual, onSeekReplay }: Props) {
+export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', aiDifficulty = 'normal', tutorial = false, exampleBattle = null, online, replayCommands, matchLabel, opponentLabel, onExit, onRematch, rematchLabel = 'Revancha', onOpenManual, onSeekReplay }: Props) {
   const isReplay = Array.isArray(replayCommands);
+  const guidedExample = tutorial || exampleBattle === 'squad-kite';
   const onlineTurns = online && online.rhythm === 'turns' ? online : null;
   const onlineRealtime = online && online.rhythm !== 'turns' ? online : null;
   const effectiveRhythm: GameRhythm = isReplay ? 'realtime' : online ? online.rhythm : rhythm;
@@ -158,7 +164,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const [orderFeedback, setOrderFeedback] = useState<{ id: number; text: string } | null>(null);
   const [groupsVersion, setGroupsVersion] = useState(0);
   const controlGroupsRef = useRef<Record<number, string[]>>({});
-  const tutorialFlagsRef = useRef<TutorialFlags>({ select: false, move: false, attack: false, q: false, e: false, potion: false });
+  const tutorialFlagsRef = useRef<TutorialFlags>({ select: false, move: false, attack: false, q: false, e: false, potion: false, change: false });
   const planQueueRef = useRef<Command[]>([]);
   const [planVersion, setPlanVersion] = useState(0);
   const advance = useCallback(() => setPlanVersion((v) => v + 1), []);
@@ -287,7 +293,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   // Guarda automáticamente el replay de las partidas locales (excepto tutorial y reproducciones).
   const replaySavedRef = useRef(false);
   useEffect(() => {
-    if (!world.result || online || tutorial || isReplay || replaySavedRef.current) return;
+    if (!world.result || online || guidedExample || isReplay || replaySavedRef.current) return;
     replaySavedRef.current = true;
     const hhmm = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
     saveReplay(
@@ -295,7 +301,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       world.recordedCommands,
       matchLabel + ' · ' + hhmm,
     );
-  }, [world.result, world.version, online, tutorial, isReplay, rhythm, matchLabel, opponentLabel, world]);
+  }, [world.result, world.version, online, guidedExample, isReplay, rhythm, matchLabel, opponentLabel, world]);
 
   const onlineTurnState = onlineTurns?.getTurnState ? onlineTurns.getTurnState() : null;
   const onlineTurnSubmitted = !!onlineTurnState?.submitted;
@@ -326,14 +332,14 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       : true;
 
   const markFlag = useCallback((partial: Partial<Record<keyof TutorialFlags, boolean>>) => {
-    if (!tutorial) return;
+    if (!guidedExample) return;
     const f = tutorialFlagsRef.current;
     let changed = false;
     for (const [k, v] of Object.entries(partial) as Array<[keyof TutorialFlags, boolean]>) {
       if (v && !f[k]) { f[k] = true; changed = true; }
     }
     if (changed) setPlanVersion((x) => x + 1);
-  }, [tutorial]);
+  }, [guidedExample]);
 
   const applyCommandNow = useCallback((partial: Omit<Command, 'tick' | 'player'>) => {
     const cmd: Command = { ...partial, tick: onlineRealtime ? 0 : world.tick, player: localTeam };
@@ -349,16 +355,22 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     advance();
   }, [world, localTeam, advance]);
 
-  const changeBehavior = useCallback((unitIds: string[], mode: BehaviorMode | undefined, profile?: BehaviorProfile) => {
+  const changeBehavior = useCallback((unitIds: string[], mode: BehaviorMode | undefined, profile?: BehaviorProfile, extra?: { squadId?: string; anchor?: BehaviorAnchor }) => {
     if (world.result || isReplay || !canIssueNow) return;
     const ids = unitIds.filter((id) => {
       const u = world.get(id);
       return !!u && u.alive && u.team === localTeam;
     });
-    if (!ids.length || (!mode && !profile)) return;
+    if (!ids.length || (!mode && !profile && !extra?.squadId && !extra?.anchor)) return;
     const parts: string[] = [];
     if (mode) parts.push(mode === 'manual' ? '✋ Manual' : '🤖 Auto');
     if (profile) parts.push('Perfil: ' + profile.name);
+    if (extra?.squadId) {
+      const cfg = world.getSquadConfig(localTeam, extra.squadId);
+      parts.push('Escuadrón: ' + cfg.name);
+    }
+    if (extra?.anchor) parts.push('Ancla: ' + ANCHOR_KIND_LABELS[extra.anchor.kind] + ' (' + extra.anchor.radius + ' m)');
+    if (exampleBattle === 'squad-kite') markFlag({ change: true });
     const countTxt = ids.length === 1 ? '1 unidad' : ids.length + ' unidades';
     setOrderFeedback({ id: Date.now() + Math.random(), text: (isTurns ? 'Preparada: ' : '') + parts.join(' · ') + ' · ' + countTxt });
     sfx.ui();
@@ -366,6 +378,8 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       type: 'behavior', unitIds: ids,
       ...(mode ? { behaviorMode: mode } : {}),
       ...(profile ? { behaviorProfile: cloneBehaviorProfile(profile), behaviorProfileId: profile.id } : {}),
+      ...(extra?.squadId ? { squadId: extra.squadId } : {}),
+      ...(extra?.anchor ? { anchor: extra.anchor } : {}),
     };
     if (!isTurns) {
       if (onlineRealtime) onlineRealtime.sendCommand?.({ ...partial, tick: 0, player: localTeam });
@@ -373,7 +387,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
       return;
     }
     queuePlannedCommand({ ...partial, queue: undefined });
-  }, [world, localTeam, isReplay, isTurns, onlineRealtime, canIssueNow, queuePlannedCommand]);
+  }, [world, localTeam, isReplay, isTurns, onlineRealtime, canIssueNow, queuePlannedCommand, exampleBattle, markFlag]);
 
   const issueCommand = useCallback((partial: Omit<Command, 'tick' | 'player'>) => {
     if (world.result || isReplay) return;
@@ -579,9 +593,9 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     setSelectedIds(ids);
     if (ids.length) {
       setActiveUnitId((cur) => (cur && ids.includes(cur) ? cur : ids[0]));
-      if (tutorial) markFlag({ select: true });
+      if (guidedExample) markFlag({ select: true });
     }
-  }, [tutorial, markFlag]);
+  }, [guidedExample, markFlag]);
 
   const teamStats = useMemo(() => {
     const res = [{ alive: 0, hp: 0, maxHp: 0 }, { alive: 0, hp: 0, maxHp: 0 }];
@@ -633,8 +647,22 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const hoveredUnit = hoverUnitId ? world.get(hoverUnitId) : undefined;
   const tutorialFlags = tutorialFlagsRef.current;
   const tutorialWin = tutorial && !!result && result.winner === localTeam;
-  const tutorialDoneCount = TUTORIAL_STEPS.filter((s) => (s.key === 'win' ? tutorialWin : tutorialFlags[s.key as keyof TutorialFlags])).length;
-  const nextTutorialIndex = TUTORIAL_STEPS.findIndex((x) => !(x.key === 'win' ? tutorialWin : tutorialFlags[x.key as keyof TutorialFlags]));
+  const localSquadEvents = world.timelineEvents.filter((e) => e.kind === 'squad' && e.team === localTeam);
+  const regroupIndex = localSquadEvents.findIndex((e) => e.text.includes('se retira'));
+  const reengagedSeen = regroupIndex >= 0 && localSquadEvents.slice(regroupIndex + 1).some((e) => e.text.includes('vuelve a cargar'));
+  const squadGuideSteps = [
+    { key: 'select', label: 'Selecciona una unidad de un escuadrón', hint: 'Clic izquierdo sobre una unidad azul: en la ficha inferior verás su Escuadrón, Ancla y Control.', done: tutorialFlags.select },
+    { key: 'observe', label: 'Mira el HUD de escuadrones', hint: 'Arriba a la derecha verás Alfa y Bravo con su % de habilidades listas, agrupamiento y estado Cargando / Reagrupando.', done: world.time >= 2 },
+    { key: 'regroup', label: 'Observa una retirada coordinada', hint: 'Cuando las habilidades clave (Q/W/E) del escuadrón bajan del umbral, todas sus unidades se retiran juntas al centro y esperan sin lanzar habilidades.', done: regroupIndex >= 0 },
+    { key: 'engage', label: 'Vuelve la carga en grupo', hint: 'Cuando las habilidades están listas y el escuadrón está agrupado dentro del radio del líder, todo el escuadrón vuelve a cargar a la vez.', done: reengagedSeen },
+    { key: 'change', label: 'Prueba Ancla, Escuadrón o Control en caliente', hint: 'Con una unidad seleccionada cambia Escuadrón o Ancla en la ficha inferior, o pulsa G para alternar Auto/Manual.', done: tutorialFlags.change },
+  ];
+  const guideSteps = exampleBattle === 'squad-kite' ? squadGuideSteps : TUTORIAL_STEPS.map((s) => ({
+    key: s.key, label: s.label, hint: s.hint, done: s.key === 'win' ? tutorialWin : tutorialFlags[s.key as keyof TutorialFlags],
+  }));
+  const tutorialDoneCount = guideSteps.filter((s) => s.done).length;
+  const nextTutorialIndex = guideSteps.findIndex((s) => !s.done);
+  const localSquads = world.squadStatuses(localTeam).filter((s) => s.total > 0);
 
   return (
     <div className="battle-screen">
@@ -642,7 +670,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         <div className="bt-left">
           <button type="button" className="btn small ghost" onClick={onExit}><LogOut size={14} /> Salir</button>
           <div className="bt-match">
-            <strong>{matchLabel}{tutorial ? ' · Tutorial' : ''}</strong>
+            <strong>{matchLabel}{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : ''}</strong>
             <span>{world.map.name} · {opponentLabel}</span>
           </div>
         </div>
@@ -763,15 +791,46 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             <div className="turn-banner">El rival ya ha enviado sus órdenes de este turno. Cuando pulses <strong>Finalizar turno</strong> se resolverá la ronda.</div>
           )}
           {hoveredUnit && hoveredUnit.alive && !aim && !result && <UnitHoverCard unit={hoveredUnit} world={world} />}
-          {tutorial && !tutorialHidden && (
+          {localSquads.length > 0 && !result && (
+            <div className="squad-hud" role="status" aria-label="Estado de los escuadrones">
+              {localSquads.map((sq) => {
+                const reg = sq.state === 'regroup';
+                return (
+                  <div key={sq.id} className={'squad-card ' + (reg ? 'regroup' : 'engage') + (sq.enabled ? '' : ' disabled')}>
+                    <div className="squad-card-head">
+                      <strong>{sq.name}</strong>
+                      <span className={'squad-state ' + (reg ? 'regroup' : 'engage')}>{reg ? 'Reagrupando' : 'Cargando'}</span>
+                    </div>
+                    <div className="squad-card-meta">
+                      <span>{sq.alive}/{sq.total} vivos</span>
+                      {sq.leaderId && <span>líder {sq.leaderId}</span>}
+                      {sq.enabled && <span>{Math.round(sq.readyPct)} % listas</span>}
+                      {sq.enabled && <span>{Math.round(sq.groupedPct)} % agrupados</span>}
+                    </div>
+                    {sq.enabled && (
+                      <div className="squad-card-bars">
+                        <div className="squad-bar" title={'Habilidades clave listas: ' + Math.round(sq.readyPct) + ' % (retirar < ' + sq.retreatBelowPct + ' %, cargar ≥ ' + sq.engageAbovePct + ' %)'}>
+                          <span className="squad-bar-ready" style={{ width: Math.max(0, Math.min(100, sq.readyPct)) + '%' }} />
+                          <span className="squad-bar-retreat" style={{ left: sq.retreatBelowPct + '%' }} />
+                          <span className="squad-bar-engage" style={{ left: sq.engageAbovePct + '%' }} />
+                        </div>
+                        <small>{reg ? 'Retirada hasta ' + sq.engageAbovePct + ' % listas y ' + sq.rallyRadius + ' m del líder' : 'Listas < ' + sq.retreatBelowPct + ' % → reagrupar'}</small>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {guidedExample && !tutorialHidden && (
             <div className="tutorial-panel">
               <div className="tutorial-head">
-                <div><strong><GraduationCap size={15} /> Guía de ejemplo</strong><small>{tutorialDoneCount}/{TUTORIAL_STEPS.length} pasos</small></div>
+                <div><strong><GraduationCap size={15} /> Guía de ejemplo{exampleBattle === 'squad-kite' ? ' · Kiteo en escuadrones' : ''}</strong><small>{tutorialDoneCount}/{guideSteps.length} pasos</small></div>
                 <button type="button" className="btn tiny ghost" onClick={() => setTutorialHidden(true)}><EyeOff size={12} /> Ocultar</button>
               </div>
               <ol className="tutorial-steps">
-                {TUTORIAL_STEPS.map((s, i) => {
-                  const done = s.key === 'win' ? tutorialWin : tutorialFlags[s.key as keyof TutorialFlags];
+                {guideSteps.map((s, i) => {
+                  const done = s.done;
                   return (
                     <li key={s.key} className={done ? 'done' : (nextTutorialIndex === i ? 'active' : '')}>
                       <span className="tut-check">{done ? <Check size={12} /> : i + 1}</span>
@@ -783,8 +842,8 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
               {onOpenManual && <button type="button" className="btn tiny ghost full" onClick={onOpenManual}><BookOpen size={12} /> Abrir manual completo</button>}
             </div>
           )}
-          {tutorial && tutorialHidden && (
-            <button type="button" className="btn tiny ghost tutorial-reopen" onClick={() => setTutorialHidden(false)}><GraduationCap size={14} /> Mostrar guía ({tutorialDoneCount}/{TUTORIAL_STEPS.length})</button>
+          {guidedExample && tutorialHidden && (
+            <button type="button" className="btn tiny ghost tutorial-reopen" onClick={() => setTutorialHidden(false)}><GraduationCap size={14} /> Mostrar guía ({tutorialDoneCount}/{guideSteps.length})</button>
           )}
           {paused && !result && !online && !isTurns && (
             <div className="pause-overlay">
@@ -961,7 +1020,71 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
                   {primary.behaviorMode === 'auto' ? <><Bot size={11} /> AUTO · {primary.behaviorProfileName}</> : <>✋ MANUAL</>}
                 </span>
               </div>
+              <div className="squad-controls">
+                <label title="Escuadrón de la unidad: cada escuadrón tiene su propio centro, líder, anclas y ciclo de kiteo.">
+                  <span>Escuadrón</span>
+                  <select
+                    value={primary.squadId}
+                    disabled={!canIssueNow}
+                    aria-label="Escuadrón de la unidad"
+                    onChange={(e) => changeBehavior(selectedAlive, undefined, undefined, { squadId: e.target.value as any })}
+                  >
+                    {SQUAD_IDS.map((id) => <option key={id} value={id}>{id} · {world.getSquadConfig(localTeam, id).name}</option>)}
+                  </select>
+                </label>
+                <label title="Anclaje «mantenerse cerca de X»: si la unidad se aleja más del radio, el autopiloto prioriza volver al ancla.">
+                  <span>Ancla</span>
+                  <select
+                    value={primary.anchor?.kind ?? 'none'}
+                    disabled={!canIssueNow}
+                    aria-label="Ancla de la unidad"
+                    onChange={(e) => {
+                      const kind = e.target.value as BehaviorAnchor['kind'];
+                      const prev = primary.anchor ?? defaultAnchor();
+                      let next: BehaviorAnchor = { kind, radius: prev.radius };
+                      if (kind === 'unit') next = { kind, radius: prev.radius, slot: prev.slot ?? 0 };
+                      else if (kind === 'point') next = { kind, radius: prev.radius, x: prev.x ?? 19, y: prev.y ?? 13 };
+                      changeBehavior(selectedAlive, undefined, undefined, { anchor: sanitizeAnchor(next, prev) });
+                    }}
+                  >
+                    {(Object.keys(ANCHOR_KIND_LABELS) as BehaviorAnchor['kind'][]).map((k) => <option key={k} value={k}>{ANCHOR_KIND_LABELS[k]}</option>)}
+                  </select>
+                </label>
+                {primary.anchor && primary.anchor.kind === 'unit' && (
+                  <label title="Unidad a la que seguir; si muere, el autopiloto usa el siguiente tanque o sanador del escuadrón y luego su centro.">
+                    <span>Seguir a</span>
+                    <select
+                      value={primary.anchor.slot ?? 0}
+                      disabled={!canIssueNow}
+                      aria-label="Unidad ancla"
+                      onChange={(e) => changeBehavior(selectedAlive, undefined, undefined, { anchor: sanitizeAnchor({ ...primary.anchor, slot: Number(e.target.value) }, primary.anchor) })}
+                    >
+                      {localRoster.map((u, j) => <option key={u.id} value={j}>#{j + 1} {unitTitle(u)}</option>)}
+                    </select>
+                  </label>
+                )}
+                {primary.anchor && primary.anchor.kind === 'point' && (
+                  <>
+                    <label title="Coordenada X del punto fijo"><span>X</span>
+                      <input type="number" step={0.5} disabled={!canIssueNow} aria-label="Punto ancla X" value={primary.anchor.x ?? 19} onChange={(e) => changeBehavior(selectedAlive, undefined, undefined, { anchor: sanitizeAnchor({ ...primary.anchor, x: Number(e.target.value) }, primary.anchor) })} />
+                    </label>
+                    <label title="Coordenada Y del punto fijo"><span>Y</span>
+                      <input type="number" step={0.5} disabled={!canIssueNow} aria-label="Punto ancla Y" value={primary.anchor.y ?? 13} onChange={(e) => changeBehavior(selectedAlive, undefined, undefined, { anchor: sanitizeAnchor({ ...primary.anchor, y: Number(e.target.value) }, primary.anchor) })} />
+                    </label>
+                  </>
+                )}
+                {primary.anchor && primary.anchor.kind !== 'none' && (
+                  <label title="Radio máximo (m) antes de volver hacia el ancla">
+                    <span>Radio</span>
+                    <input type="number" min={0.5} max={60} step={0.5} disabled={!canIssueNow} aria-label="Radio del ancla" value={primary.anchor.radius} onChange={(e) => changeBehavior(selectedAlive, undefined, undefined, { anchor: sanitizeAnchor({ ...primary.anchor, radius: Number(e.target.value) }, primary.anchor) })} />
+                  </label>
+                )}
+              </div>
               <div className="statuses">
+                {primary.anchor && primary.anchor.kind !== 'none' && (() => {
+                  const resolved = resolveAnchor(world, primary);
+                  return <span className={'status-pill anchor'} title="Anclaje actual: prioriza volver si se aleja más del radio"><Shield size={10} /> {ANCHOR_KIND_LABELS[primary.anchor.kind]}{resolved?.fallback ? ' (reserva)' : ''} · {primary.anchor.radius} m</span>;
+                })()}
                 {primary.bossPhase && primary.bossPhase > 1 && <span className="status-pill boss">Fase {primary.bossPhase}{primary.bossPhaseName ? ' · ' + primary.bossPhaseName : ''}</span>}
                 {primary.orderQueue && primary.orderQueue.length > 0 && <span className="status-pill queue">Cola: {primary.orderQueue.length}</span>}
                 {primary.statuses.filter((s) => s.kind === 'cc').map((s) => <span key={s.uid} className="status-pill cc">{ccLabel(s.ccType)} {s.remaining.toFixed(1)}s</span>)}
@@ -1069,7 +1192,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         </div>
 
         <div className="selection-summary">
-          <div className="muted small">Equipo <strong className={localTeam === 0 ? 'blue-text' : 'red-text'}>{teamName}</strong>{tutorial ? ' · Tutorial' : ''}</div>
+          <div className="muted small">Equipo <strong className={localTeam === 0 ? 'blue-text' : 'red-text'}>{teamName}</strong>{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : ''}</div>
           <div className="big-count">{selectedAlive.length}<small> / {localRoster.length} vivas</small></div>
           <div className="muted small"><Swords size={12} /> Daño infligido: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.damageDealt, 0)).toLocaleString('es-ES')}</strong></div>
           <div className="muted small"><Heart size={12} /> Curación: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.healingDone, 0)).toLocaleString('es-ES')}</strong></div>
@@ -1146,6 +1269,8 @@ function commandDestination(c: Command): string {
     if (c.behaviorMode) bits.push(c.behaviorMode === 'manual' ? 'Manual' : 'Auto');
     if (c.behaviorProfile) bits.push(c.behaviorProfile.name);
     else if (c.behaviorProfileId) bits.push(c.behaviorProfileId);
+    if (c.squadId) bits.push('Escuadrón ' + c.squadId);
+    if (c.anchor) bits.push('Ancla: ' + ANCHOR_KIND_LABELS[c.anchor.kind]);
     return bits.join(' · ');
   }
   if (c.targetUnitId) return '→ #' + c.targetUnitId;
@@ -1190,6 +1315,7 @@ function UnitHoverCard({ unit, world }: { unit: UnitState; world: World }) {
       {!unit.isBoss && (
         <div className={'hover-behavior ' + unit.behaviorMode}>
           Control: <strong>{unit.behaviorMode === 'auto' ? 'Auto' : 'Manual'}</strong> · Perfil: <strong>{unit.behaviorProfileName || unit.behaviorProfileId}</strong>
+          <br />Escuadrón: <strong>{unit.squadId}</strong> · Ancla: <strong>{ANCHOR_KIND_LABELS[unit.anchor?.kind ?? 'none']}{unit.anchor && unit.anchor.kind !== 'none' ? ' (' + unit.anchor.radius + ' m)' : ''}</strong>
         </div>
       )}
       {boss && unit.bossPhase && unit.bossPhase > 1 && (
@@ -1236,7 +1362,7 @@ function RosterRow({ unit, world, selected, active, onClick }: { unit: UnitState
   return (
     <button type="button" className={'roster-row ' + (unit.team === 0 ? 'blue' : 'red') + (unit.alive ? '' : ' dead') + (selected ? ' selected' : '') + (active ? ' active' : '') + (unit.isBoss ? ' boss' : '')} onClick={onClick} title={unit.displayName}>
       <UnitPortrait unit={unit} size={26} />
-      <span className="rr-name">{shortName} {unit.isBoss ? <small className="boss-chip"><Crown size={9} /> JEFE</small> : <small>#{unit.id.slice(1)}</small>}{!unit.isBoss && <span className={'rr-behavior ' + unit.behaviorMode} title={unit.behaviorMode === 'auto' ? 'Autopiloto: ' + (unit.behaviorProfileName || unit.behaviorProfileId) : 'Control manual (perfil: ' + (unit.behaviorProfileName || unit.behaviorProfileId) + ')'}>{unit.behaviorMode === 'auto' ? 'AUTO' : 'MAN'}</span>}</span>
+      <span className="rr-name">{shortName} {unit.isBoss ? <small className="boss-chip"><Crown size={9} /> JEFE</small> : <small>#{unit.id.slice(1)}</small>}{!unit.isBoss && <span className={'rr-behavior ' + unit.behaviorMode} title={unit.behaviorMode === 'auto' ? 'Autopiloto: ' + (unit.behaviorProfileName || unit.behaviorProfileId) : 'Control manual (perfil: ' + (unit.behaviorProfileName || unit.behaviorProfileId) + ')'}>{unit.behaviorMode === 'auto' ? 'AUTO' : 'MAN'}{unit.squadId && unit.squadId !== '1' ? ' · E' + unit.squadId : ''}</span>}</span>
       <span className="rr-bar"><span style={{ width: (unit.alive ? frac * 100 : 0) + '%' }} /></span>
       <span className="rr-num">{unit.alive ? Math.round(unit.statsTotals.damageDealt / 100) / 10 + "k" : <Skull size={12} />}</span>
     </button>

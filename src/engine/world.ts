@@ -3,6 +3,10 @@ import { Rng } from './rng';
 import {
   alignSlotBehaviors, cloneBehaviorProfile, getBuiltinBehaviorProfile, resolveUnitBehaviorConfig, sanitizeBehaviorProfile,
 } from './behavior';
+import {
+  cloneSquadConfigs, defaultAnchor, defaultSquadConfig, sanitizeAnchor, sanitizeSquadConfigs, sanitizeSquadId,
+  squadAliveMembers, squadCenter, squadConfigFor, squadGroupedPct, squadLeader, squadMembers, squadReadyPct,
+} from './squad';
 import { bossPhaseSteps } from './bosses';
 import { getMap, MAPS, pointZonesFor, freeRelicSpawn, type BattleMap, type MapObstacle } from './maps';
 import {
@@ -13,7 +17,7 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitBehaviorConfig, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, SquadConfig, SquadStatus, SquadTacticState, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitBehaviorConfig, UnitState, Vec2 } from './types';
 import { findPath, segmentClear } from './navigation';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
@@ -45,6 +49,8 @@ export interface WorldSetup {
   objectiveTarget?: number;
   /** Comportamiento por ranura de cada equipo (si se omite, todas las unidades usan Auto con su perfil de rol). */
   behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] };
+  /** Escuadrones (nombre y ciclo de kiteo por cooldowns) de cada equipo. */
+  squads?: { a?: SquadConfig[]; b?: SquadConfig[] };
   /**
    * Zonas de aviso (telegráfico) para habilidades de área de los equipos indicados:
    * marcan la zona de efecto/daño y retrasan su resolución para poder reaccionar.
@@ -157,7 +163,10 @@ export class World {
   /** true mientras se resuelven los ticks de un turno WEGO. */
   inTurnResolution = false;
   /** Configuración inicial (para guardar y reproducir replays deterministas). */
-  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number; behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] } };
+  readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number; behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] }; squads?: { a?: SquadConfig[]; b?: SquadConfig[] } };
+  /** Escuadrones configurados por equipo (siempre 4: '1'..'4'). */
+  readonly squadConfigs: [SquadConfig[], SquadConfig[]];
+  private squadTactics = new Map<string, { state: SquadTacticState; since: number }>();
   /** Órdenes aplicadas durante la partida, en orden (incluye IA). */
   recordedCommands: Command[] = [];
   /** Señales de audio procedural (solo visual/UI; no afectan a la simulación). */
@@ -196,6 +205,11 @@ export class World {
       a: alignSlotBehaviors(setup.teams.a, setup.behaviors?.a),
       b: alignSlotBehaviors(setup.teams.b, setup.behaviors?.b),
     };
+    const resolvedSquads = {
+      a: sanitizeSquadConfigs(setup.squads?.a),
+      b: sanitizeSquadConfigs(setup.squads?.b),
+    };
+    this.squadConfigs = [cloneSquadConfigs(resolvedSquads.a), cloneSquadConfigs(resolvedSquads.b)];
     this.initialSetup = {
       mode: setup.mode, mapId: this.map.id, seed, maxDuration: this.maxDuration,
       teams: { a: clone(setup.teams.a), b: clone(setup.teams.b) },
@@ -203,6 +217,7 @@ export class World {
       telegraph: setup.telegraph ? { teams: setup.telegraph.teams ? [...setup.telegraph.teams] : undefined, minDelay: setup.telegraph.minDelay } : undefined,
       ...(this.objective !== 'elimination' ? { objective: this.objective, objectiveTarget: this.objectiveTarget } : {}),
       behaviors: clone(resolvedBehaviors),
+      squads: clone(resolvedSquads),
     };
     // Rejilla de calor de daño recibido (celdas de 1 m).
     this.heatCols = Math.max(1, Math.ceil(this.map.width));
@@ -290,6 +305,8 @@ export class World {
       stance: 'defensive', targetPriority: 'nearest',
       behaviorMode: behavior.mode, behaviorProfileId: behavior.profileId,
       behaviorProfileName: behavior.profile.name, behaviorProfile: cloneBehaviorProfile(behavior.profile),
+      squadId: sanitizeSquadId(behaviorConfig?.squadId),
+      anchor: sanitizeAnchor(behaviorConfig?.anchor, defaultAnchor()),
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
       foodSource: food ? consumableSource(food.id, 'food') : null, passives: load.passives, listeners: [],
       statuses: [], casting: null, damageLog: [], healLog: [], spellCharges: {},
@@ -981,7 +998,9 @@ export class World {
         const builtin = getBuiltinBehaviorProfile(cmd.behaviorProfileId);
         if (builtin) nextProfile = builtin;
       }
-      if (cmd.behaviorMode === undefined && !nextProfile) return;
+      const hasSquad = cmd.squadId !== undefined;
+      const hasAnchor = cmd.anchor !== undefined || cmd.anchorRadius !== undefined;
+      if (cmd.behaviorMode === undefined && !nextProfile && !hasSquad && !hasAnchor) return;
       for (const u of units) {
         if (cmd.behaviorMode === 'auto' || cmd.behaviorMode === 'manual') u.behaviorMode = cmd.behaviorMode;
         if (nextProfile) {
@@ -993,15 +1012,33 @@ export class World {
           u.targetPriority = prof.priority;
           if (u.order !== 'attack') u.attackTargetId = null;
         }
+        if (hasSquad) u.squadId = sanitizeSquadId(cmd.squadId);
+        if (cmd.anchor !== undefined) {
+          const normalized = sanitizeAnchor(cmd.anchor, defaultAnchor());
+          u.anchor = cmd.anchorRadius !== undefined ? sanitizeAnchor({ ...normalized, radius: cmd.anchorRadius }, normalized) : normalized;
+        } else if (cmd.anchorRadius !== undefined) {
+          u.anchor = sanitizeAnchor({ ...u.anchor, radius: cmd.anchorRadius }, u.anchor);
+        }
       }
       const colorMode = cmd.behaviorMode === 'manual' ? '#ffd166' : cmd.behaviorMode === 'auto' ? '#8fd0ff' : this.teamColor(player);
       for (const u of units) this.oval('ring', u.pos, 0.5, { radius: 0.72, color: colorMode });
+      const pieces: string[] = [];
+      if (cmd.behaviorMode) pieces.push('control ' + (cmd.behaviorMode === 'manual' ? 'manual' : 'automático'));
+      if (nextProfile) pieces.push((pieces.length ? 'perfil ' : 'perfil ') + nextProfile.name);
+      if (hasSquad) pieces.push('escuadrón ' + sanitizeSquadId(cmd.squadId));
+      if (hasAnchor) pieces.push('ancla actualizada');
       const names = nextProfile ? ' · ' + nextProfile.name : '';
       const modeTxt = cmd.behaviorMode === 'manual' ? 'manual' : cmd.behaviorMode === 'auto' ? 'automático' : 'comportamiento';
-      const text = (units.length === 1 ? units[0].displayName : units.length + ' unidades') + ': control ' + modeTxt + names + '.';
+      const text = (units.length === 1 ? units[0].displayName : units.length + ' unidades') + ': ' + (pieces.length ? pieces.join(' · ') : 'control ' + modeTxt + names) + '.';
       this.log(text, player, 'system');
+      const evBits: string[] = [];
+      if (cmd.behaviorMode) evBits.push(cmd.behaviorMode === 'manual' ? '✋ Manual' : '🤖 Auto');
+      if (nextProfile) evBits.push((evBits.length ? '⚙ Perfil · ' : '⚙ Perfil · ') + nextProfile.name);
+      if (hasSquad) evBits.push('🛡 Escuadrón ' + sanitizeSquadId(cmd.squadId));
+      if (hasAnchor) evBits.push('⚓ Ancla');
+      if (!evBits.length) evBits.push('⚙ ' + modeTxt + names);
       this.recordTimelineEvent({
-        kind: 'behavior', team: player, unitId: units[0].id, text: (cmd.behaviorMode === 'manual' ? '✋ Manual' : cmd.behaviorMode === 'auto' ? '🤖 Auto' : '⚙ Perfil') + (nextProfile ? ' · ' + nextProfile.name : ''),
+        kind: 'behavior', team: player, unitId: units[0].id, text: evBits.join(' · '),
         pos: { ...units[0].pos },
       });
       return;
@@ -1073,6 +1110,87 @@ export class World {
       for (const u of units) {
         if (queued) enqueue(u, { type: 'cast', abilityKey: cmd.abilityKey, pos: cmd.pos ? { x: cmd.pos.x, y: cmd.pos.y } : undefined, targetUnitId: cmd.targetUnitId });
         else this.castAbility(u, cmd.abilityKey, cmd.pos, cmd.targetUnitId);
+      }
+    }
+  }
+
+  /** Escuadrón configurado de un equipo (siempre existe; usa el predeterminado si no). */
+  getSquadConfig(team: TeamId, squadId: string): SquadConfig {
+    const id = sanitizeSquadId(squadId);
+    return this.squadConfigs[team].find((s) => s.id === id) ?? defaultSquadConfig(id);
+  }
+
+  /** Estado táctico actual del escuadrón (engage = cargar; regroup = retirarse y reagrupar). */
+  getSquadTacticState(team: TeamId, squadId: string): SquadTacticState {
+    const id = sanitizeSquadId(squadId);
+    return this.squadTactics.get(team + ':' + id)?.state ?? 'engage';
+  }
+
+  private squadStatusFrom(team: TeamId, config: SquadConfig): SquadStatus {
+    const members = squadMembers(this, team, config.id).filter((u) => !u.isBoss);
+    const alive = members.filter((u) => u.alive);
+    const leader = alive[0];
+    const cycle = config.kiteCycle;
+    const readyPct = alive.length ? Math.round(squadReadyPct(this, team, config.id, cycle.coreKeys) * 10) / 10 : 100;
+    const groupedPct = alive.length ? Math.round(squadGroupedPct(this, team, config.id, cycle.rallyRadius, leader?.pos) * 10) / 10 : 0;
+    return {
+      id: config.id, name: config.name, enabled: cycle.enabled,
+      state: this.getSquadTacticState(team, config.id),
+      readyPct, groupedPct, alive: alive.length, total: members.length,
+      ...(leader ? { leaderId: leader.id } : {}),
+      retreatBelowPct: cycle.retreatBelowPct, engageAbovePct: cycle.engageAbovePct, rallyRadius: cycle.rallyRadius,
+    };
+  }
+
+  squadStatusFor(team: TeamId, squadId: string): SquadStatus {
+    return this.squadStatusFrom(team, this.getSquadConfig(team, squadId));
+  }
+
+  squadStatuses(team: TeamId): SquadStatus[] {
+    return this.squadConfigs[team].map((cfg) => this.squadStatusFrom(team, cfg));
+  }
+
+  /**
+   * Director determinista de escuadrones: revisa una vez por tick el ciclo de
+   * kiteo (listas por cooldowns y agrupamiento) y cambia el estado compartido
+   * `engage`/`regroup` de todo el escuadrón a la vez.
+   */
+  private updateSquadTactics(): void {
+    for (const team of [0, 1] as TeamId[]) {
+      for (const config of this.squadConfigs[team]) {
+        const key = team + ':' + config.id;
+        const prev = this.squadTactics.get(key) ?? { state: 'engage' as SquadTacticState, since: 0 };
+        const prefix = config.kiteCycle;
+        const alive = squadAliveMembers(this, team, config.id).filter((u) => !u.isBoss);
+        if (!prefix.enabled || alive.length === 0) {
+          if (prev.state !== 'engage') this.squadTactics.set(key, { state: 'engage', since: this.time });
+          continue;
+        }
+        const status = this.squadStatusFrom(team, config);
+        let next: SquadTacticState = prev.state;
+        if (prev.state === 'engage') {
+          if (status.readyPct < prefix.retreatBelowPct - 1e-9) next = 'regroup';
+        } else {
+          const timedOut = prefix.maxRetreatSec > 0 && this.time - prev.since >= prefix.maxRetreatSec - 1e-9;
+          const rallied = status.readyPct >= prefix.engageAbovePct - 1e-9 && status.groupedPct >= prefix.regroupPct - 1e-9;
+          if (rallied || timedOut) next = 'engage';
+        }
+        if (next === prev.state) {
+          if (!this.squadTactics.has(key)) this.squadTactics.set(key, prev);
+          continue;
+        }
+        this.squadTactics.set(key, { state: next, since: this.time });
+        const leader = alive[0];
+        const center = squadCenter(this, team, config.id);
+        const detail = next === 'regroup'
+          ? 'listas ' + Math.round(status.readyPct) + ' % < ' + prefix.retreatBelowPct + ' %'
+          : 'listas ' + Math.round(status.readyPct) + ' %, agrupados ' + Math.round(status.groupedPct) + ' %';
+        const text = (next === 'regroup' ? '🛡 ' : '⚔ ') + config.name + (next === 'regroup' ? ' se retira a reagrupar' : ' vuelve a cargar') + ' (' + detail + ').';
+        this.log(text, team, 'system');
+        this.recordTimelineEvent({
+          kind: 'squad', team, unitId: leader?.id, text,
+          pos: leader ? { ...leader.pos } : { ...center },
+        });
       }
     }
   }
@@ -2573,6 +2691,7 @@ export class World {
       id, team, isBoss: true, bossId: boss.id, bossScale: { hp: spec.hpScale, dmg: spec.dmgScale },
       bossPhase: 1, bossPhaseName: 'Fase inicial',
       behaviorMode: 'manual', behaviorProfileId: 'boss', behaviorProfileName: 'Jefe',
+      squadId: '1', anchor: defaultAnchor(),
       displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + boss.name.es,
       build: syntheticBuild, stats: stats as any, hp, energy: 99999, alive: true, pos: { ...pos },
       facing: { x: team === 0 ? 1 : -1, y: 0 }, radius: Math.max(0.75, boss.collisionRadius),
@@ -3050,6 +3169,7 @@ export class World {
       const busy = this.updateCasting(unit, dt);
       if (!busy) this.updateOrders(unit, dt);
     }
+    this.updateSquadTactics();
     if (this.links.length) {
       this.links = this.links.filter((l) => this.time <= l.expiresAt && this.get(l.aId)?.alive && this.get(l.bId)?.alive);
     }

@@ -9,7 +9,7 @@ import type { GameRhythm } from '../engine/types';
 import type { SavedReplay } from '../engine/storage';
 import { ReplayModal } from './ReplayModal';
 
-export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onPlayReplay, onOpenBalance }: { onPlayAi: () => void; onPlayOnline: () => void; onOpenManual: () => void; onTutorial: (rhythm: GameRhythm) => void; onPlayReplay: (replay: SavedReplay) => void; onOpenBalance?: () => void }) {
+export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onSquadExample, onPlayReplay, onOpenBalance }: { onPlayAi: () => void; onPlayOnline: () => void; onOpenManual: () => void; onTutorial: (rhythm: GameRhythm) => void; onSquadExample?: (rhythm: GameRhythm) => void; onPlayReplay: (replay: SavedReplay) => void; onOpenBalance?: () => void }) {
   const [showInfo, setShowInfo] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showReplays, setShowReplays] = useState(false);
@@ -53,7 +53,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
               </button>
               <button type="button" className="btn big tutorial-cta" onClick={() => setShowTutorial(true)}>
                 <span className="btn-icon"><GraduationCap size={19} /></span>
-                <span><strong>Batalla de ejemplo</strong><small>Tutorial guiado contra una IA fácil, en tiempo real o por turnos</small></span>
+                <span><strong>Batalla de ejemplo</strong><small>Tutorial guiado y ejemplo 20v20 de kiteo en escuadrones</small></span>
               </button>
             </div>
           </div>
@@ -93,7 +93,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onP
         <span>Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.</span>
       </footer>
       {showInfo && <DataInfoModal onClose={() => setShowInfo(false)} />}
-      {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} />}
+      {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} onChooseSquad={onSquadExample ? (r) => { setShowTutorial(false); onSquadExample(r); } : undefined} />}
       {showReplays && <ReplayModal onPlay={onPlayReplay} onClose={() => setShowReplays(false)} />}
       {showOnlineNotice && <StaticOnlineModal onClose={() => setShowOnlineNotice(false)} />}
     </div>
@@ -131,19 +131,20 @@ function StaticOnlineModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TutorialChoiceModal({ onClose, onChoose }: { onClose: () => void; onChoose: (rhythm: GameRhythm) => void }) {
+function TutorialChoiceModal({ onClose, onChoose, onChooseSquad }: { onClose: () => void; onChoose: (rhythm: GameRhythm) => void; onChooseSquad?: (rhythm: GameRhythm) => void }) {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal tutorial-choice-modal">
         <header className="modal-header">
           <div>
-            <h2><GraduationCap size={22} /> Batalla de ejemplo</h2>
-            <p>5 vs 5 · Paso de las Tierras Altas · equipo Azul (tú) contra IA fácil. Una guía interactiva te acompaña paso a paso: seleccionar, mover, atacar, usar Q, usar E, beber una poción y ganar.</p>
+            <h2><GraduationCap size={22} /> Batallas de ejemplo</h2>
+            <p>Elige una de las dos batallas guiadas para aprender jugando.</p>
           </div>
           <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </header>
         <div className="tutorial-choice-body">
-          <p className="muted">Elige cómo quieres jugar la batalla de ejemplo. Podrás cambiar de ritmo en cualquier otro modo desde la sala de preparación o al crear una sala online.</p>
+          <h3 className="example-battle-title">5 vs 5 · Tutorial básico</h3>
+          <p className="muted">Paso de las Tierras Altas · equipo Azul (tú) contra IA fácil. Una guía interactiva te acompaña paso a paso: seleccionar, mover, atacar, usar Q, usar E, beber una poción y ganar.</p>
           <div className="tutorial-choice-grid">
             <button type="button" className="tutorial-choice" onClick={() => onChoose('realtime')}>
               <span className="choice-icon"><Zap size={24} /></span>
@@ -156,6 +157,24 @@ function TutorialChoiceModal({ onClose, onChoose }: { onClose: () => void; onCho
               <small>Piensa tus órdenes con calma y pulsa Finalizar turno: ambos equipos ejecutan 2,0 s de combate. Ideal para aprender sin prisa.</small>
             </button>
           </div>
+          {onChooseSquad && (
+            <>
+              <h3 className="example-battle-title squad-example-title">20 vs 20 · Kiteo en escuadrones</h3>
+              <p className="muted">Dos escuadrones por bando con su propio ancla («mantenerse cerca del tanque»), centro y ciclo de <strong>Cargar → Retirar/Reagrupar → Cargar</strong> según las habilidades clave listas. El autopiloto ya está activo: observa el HUD de escuadrones y prueba a cambiar Ancla, Escuadrón o Auto/Manual en caliente.</p>
+              <div className="tutorial-choice-grid">
+                <button type="button" className="tutorial-choice squad-example-choice" onClick={() => onChooseSquad('realtime')}>
+                  <span className="choice-icon"><Zap size={24} /></span>
+                  <strong>Ejemplo de kiteo · Tiempo real</strong>
+                  <small>20v20 con dos escuadrones independientes (Alfa y Bravo) en el Paso de las Tierras Altas. Pausa y 2× disponibles.</small>
+                </button>
+                <button type="button" className="tutorial-choice squad-example-choice" onClick={() => onChooseSquad('turns')}>
+                  <span className="choice-icon"><Hourglass size={24} /></span>
+                  <strong>Ejemplo de kiteo · Por turnos</strong>
+                  <small>El mismo ejemplo 20v20 en WEGO: cada turno resuelve 2,0 s y los escuadrones cambian de estado según sus cooldowns.</small>
+                </button>
+              </div>
+            </>
+          )}
         </div>
         <footer className="modal-footer">
           <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>

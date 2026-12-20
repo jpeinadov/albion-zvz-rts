@@ -1131,3 +1131,55 @@ input:hover, select:hover { border-color: #3a4a5d; }
 @media (max-width: 1500px) {
   .sfx-controls input[type='range'] { display: none; }
 }
+
+/* ── Sprint E: escuadrones, ancla y ciclo de kiteo ── */
+.roster-squad { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.roster-squad-row, .roster-anchor-row { display: flex; gap: 4px; align-items: center; }
+.roster-squad-select, .roster-anchor-select, .roster-anchor-slot { min-width: 0; background: #0f151c; border: 1px solid var(--line); border-radius: 6px; color: #cbd6e4; font-size: 9.5px; padding: 2px 4px; }
+.roster-squad-select { flex: 1.15; }
+.roster-anchor-select { flex: 1; }
+.roster-anchor-slot { flex: 1; }
+.roster-anchor-row input[type='number'] { width: 52px; min-width: 0; background: #0f151c; border: 1px solid var(--line); border-radius: 6px; color: #cbd6e4; font-size: 9.5px; padding: 2px 4px; }
+.roster-anchor-radius { display: inline-flex; align-items: center; gap: 2px; font-size: 9px; color: #97a7ba; white-space: nowrap; }
+.roster-anchor-radius input { width: 38px !important; }
+.squad-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; margin: 3px 0 2px; }
+.squad-controls label { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #97a7ba; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.squad-controls select, .squad-controls input[type='number'] { background: #10161d; border: 1px solid var(--line); border-radius: 7px; color: #e3ecf5; font-size: 10.5px; padding: 3px 6px; max-width: 155px; text-transform: none; letter-spacing: 0; }
+.squad-controls input[type='number'] { width: 62px; }
+.squad-controls select:disabled, .squad-controls input:disabled { opacity: 0.55; }
+.status-pill.anchor { color: #9fd5ff; border-color: rgba(78,168,255,0.42); background: rgba(78,168,255,0.1); display: inline-flex; align-items: center; gap: 3px; }
+.squad-hud { position: absolute; top: 14px; right: 14px; z-index: 6; display: flex; flex-direction: column; gap: 6px; width: 252px; max-width: calc(100% - 190px); pointer-events: none; }
+.squad-card { background: rgba(8,12,17,0.9); border: 1px solid rgba(255,255,255,0.14); border-left: 3px solid #7bd88f; border-radius: 10px; padding: 7px 9px; backdrop-filter: blur(8px); box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
+.squad-card.regroup { border-left-color: #ffd166; }
+.squad-card.disabled { opacity: 0.74; border-left-color: #607080; }
+.squad-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.squad-card-head strong { font-size: 11px; color: #f0e6d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.squad-state { font-size: 9px; font-weight: 800; padding: 1px 6px; border-radius: 99px; text-transform: uppercase; letter-spacing: 0.05em; }
+.squad-state.engage { color: #a8e9be; background: rgba(100,214,141,0.14); border: 1px solid rgba(100,214,141,0.36); }
+.squad-state.regroup { color: #ffe0a1; background: rgba(255,209,102,0.14); border: 1px solid rgba(255,209,102,0.36); }
+.squad-card-meta { display: flex; flex-wrap: wrap; gap: 3px 7px; margin-top: 3px; font-size: 9.5px; color: #a4b3c4; }
+.squad-card-bars { margin-top: 5px; display: flex; flex-direction: column; gap: 3px; }
+.squad-card-bars small { font-size: 9px; color: #93a4b8; line-height: 1.3; }
+.squad-bar { position: relative; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.09); overflow: visible; }
+.squad-bar-ready { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #4fa8ff, #7bd88f); }
+.squad-bar-retreat, .squad-bar-engage { position: absolute; top: -2px; width: 2px; height: 10px; border-radius: 1px; }
+.squad-bar-retreat { background: #ffd166; }
+.squad-bar-engage { background: #7bd88f; }
+.squad-modal { width: min(900px, 96vw); max-height: min(780px, calc(100vh - 40px)); display: flex; flex-direction: column; }
+.squad-modal-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; padding: 14px 18px; overflow: auto; flex: 1; }
+.squad-tabs { display: flex; flex-direction: column; gap: 6px; }
+.squad-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: #10161d; color: #dbe4ee; cursor: pointer; }
+.squad-tab strong { font-size: 11px; color: #f0e6d2; }
+.squad-tab small { font-size: 9.5px; color: #93a4b8; }
+.squad-tab.active { border-color: var(--gold); background: #171f29; }
+.squad-editor { display: flex; flex-direction: column; gap: 10px; }
+.squad-editor .behavior-fields { display: flex; flex-direction: column; gap: 8px; }
+.squad-editor .field { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: #9fb0c4; }
+.squad-editor .field input { background: #0f151c; border: 1px solid var(--line); border-radius: 7px; color: #e3ecf5; font-size: 11px; padding: 5px 7px; }
+.example-battle-title { margin: 16px 0 4px; font-family: var(--serif); font-size: 16px; color: #f1e4ca; }
+.squad-example-title { color: #ffe0a8; }
+.squad-example-choice { border-color: rgba(215,173,92,0.35); }
+@media (max-width: 900px) {
+  .squad-modal-body { grid-template-columns: 1fr; }
+  .squad-hud { width: 210px; }
+}

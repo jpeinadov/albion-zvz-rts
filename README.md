@@ -4,7 +4,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 
 **Enlaces rápidos:** [Demo en GitHub Pages](https://jpeinadov.github.io/albion-zvz-rts/) · [Descargas / Releases](https://github.com/jpeinadov/albion-zvz-rts/releases) · [Manual de usuario](docs/MANUAL.md) · [Guía del autopiloto](docs/AUTOPILOT.md) · [Historial de cambios](CHANGELOG.md)
 
-**Última release:** [`v0.6.1`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.6.1) — documentación reorganizada, guía completa del autopiloto con recetas y ejemplos JSON validados.
+**Última release:** [`v0.7.0`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.7.0) — escuadrones, anclas «mantenerse cerca de X» y ciclo de kiteo por cooldowns, con batalla de ejemplo 20v20 guiada.
 
 > Demo estática sin PvP online. Para jugar online, descarga un paquete portable o ejecuta el servidor local.
 
@@ -15,6 +15,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 - **Batallas ZvZ 5v5, 10v10 y 20v20** con 137 armas T7, 18 secundarias, cascos, petos, botas, capas, pociones, comidas y 1831 hechizos reales.
 - **Encuentros PvE** contra 8 jefes T8 en 1vBoss, 5vBoss, 10vBoss y 20vBoss, con habilidades reales y fases al 70 % y 35 % de vida.
 - **Autopiloto táctico por unidad**: activado por defecto, con perfiles por rol (tanque, sanador, DPS distancia, DPS melee, soporte), perfiles personalizados con reglas avanzadas, intervención manual en cualquier momento y cambio de perfil en caliente. [Cómo configurarlo →](docs/AUTOPILOT.md)
+- **Escuadrones y kiteo coordinado**: divide el equipo en hasta 4 escuadrones con centro/líder propios, anclas «mantenerse cerca de X» (centro del escuadrón, unidad concreta o punto fijo) y ciclo automático **Cargar → Retirar/Reagrupar → Cargar** según los cooldowns de las habilidades clave. Incluye la batalla de ejemplo guiada **20v20 · Kiteo en escuadrones**. [Ver ejemplo →](docs/examples/squads-example.json)
 - **Control RTS**: selección múltiple, grupos de control, pathfinding A*, formación, cola de órdenes con `Mayús`, posturas, prioridades de objetivo, cámara 2.5D libre, minimapa y feedback visual.
 - **Dos ritmos**: tiempo real (pausa y 2×) y por turnos WEGO (planificar y resolver 2,0 s).
 - **PvP online** por salas privadas con código, en tiempo real (lockstep) o por turnos.
@@ -66,10 +67,10 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket)
 ## Autopiloto en 30 segundos
 
 - Al iniciar una batalla, **todas las unidades juegan en Auto** con el perfil de su rol; la Batalla de ejemplo empieza en Manual para que la guía tenga sentido.
-- En la **sala**, cada tarjeta tiene botón **Auto / Manual** y selector de perfil. El botón **Perfiles** abre el editor para crear perfiles personalizados con reglas avanzadas.
-- En **batalla**, la ficha de unidad permite cambiar **Control** y **Perfil** de lo seleccionado; la tecla **`G`** alterna Manual/Auto.
+- En la **sala**, cada tarjeta tiene botón **Auto / Manual**, selector de perfil y selectores de **Escuadrón** y **Ancla**. Los botones **Perfiles** y **Escuadrones** abren el editor de perfiles/reglas y el del ciclo de kiteo por cooldowns.
+- En **batalla**, la ficha de unidad permite cambiar **Control**, **Perfil**, **Escuadrón** y **Ancla** de lo seleccionado; la tecla **`G`** alterna Manual/Auto. El HUD de escuadrones muestra `Cargando/Reagrupando`, % de habilidades listas y % agrupados.
 - Si das una orden manual a una unidad en Auto, pasa a **Manual** automáticamente («Control manual») para que el autopiloto no la sobrescriba. Vuelve a Auto cuando quieras.
-- Ejemplos listos para copiar (tanque que se retira, sanador de escuadrón, DPS kiter, asesino de sanadores, soporte escolta, tanque con espera táctica) en **[docs/AUTOPILOT.md](docs/AUTOPILOT.md)**.
+- Ejemplos listos para copiar (perfiles, reglas por cooldowns/áncla y la batalla 20v20 de escuadrones) en **[docs/AUTOPILOT.md](docs/AUTOPILOT.md)** y **[docs/examples/](docs/examples/)**.
 
 ---
 
@@ -79,7 +80,8 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket)
 | --- | --- |
 | [`docs/MANUAL.md`](docs/MANUAL.md) | Manual completo de juego: interfaz, controles, modos, jefes, combos, pruebas y autopiloto |
 | [`docs/AUTOPILOT.md`](docs/AUTOPILOT.md) | Guía de la IA automática de batalla y recetas de configuración con ejemplos |
-| [`docs/examples/autopilot-profiles.json`](docs/examples/autopilot-profiles.json) | Perfiles de ejemplo del autopiloto en JSON (referencia de esquema y reglas) |
+| [`docs/examples/autopilot-profiles.json`](docs/examples/autopilot-profiles.json) | Ocho perfiles de ejemplo del autopiloto en JSON (perfiles, reglas de cooldown y ancla) |
+| [`docs/examples/squads-example.json`](docs/examples/squads-example.json) | Configuración de escuadrones, anclas y ciclos de la batalla de ejemplo 20v20 |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Desarrollo: scripts, arquitectura, datos, pruebas, validación y límites técnicos |
 | [`docs/BALANCE.md`](docs/BALANCE.md) | Pruebas automáticas de batallas y balance (`npm run sim*`) |
 | [`docs/FIDELITY.md`](docs/FIDELITY.md) | Fidelidad al cliente: fórmulas, cobertura de hechizos y aproximaciones |
@@ -97,7 +99,7 @@ El manual también está dentro de la app: botón **Manual de instrucciones** en
 ## Desarrollo y validación
 
 ```bash
-npm run validate      # dataset + TypeScript + 137 tests + build
+npm run validate      # dataset + TypeScript + 145 tests + build
 npm run sim:check     # batería estricta de batallas y balance
 npm start &           # servidor de producción en :8877
 npm run e2e:local && npm run e2e:features && npm run e2e:turns && npm run e2e:online

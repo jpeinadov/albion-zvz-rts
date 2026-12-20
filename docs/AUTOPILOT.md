@@ -2,7 +2,7 @@
 
 Cómo funciona la IA automática de batalla de Albion ZvZ RTS y cómo configurar el comportamiento de cada jugador con perfiles, reglas avanzadas y recetas listas para usar.
 
-> Versión documentada: **0.6.x**. Si solo quieres jugar, el resumen es: **todas las unidades empiezan en Auto**, puedes cambiar cualquiera a Manual o cambiar su perfil en cualquier momento, y la tecla **`G`** alterna Manual/Auto sobre la selección.
+> Versión documentada: **0.7.x**. Si solo quieres jugar, el resumen es: **todas las unidades empiezan en Auto**, puedes cambiar cualquiera a Manual o cambiar su perfil en cualquier momento, y la tecla **`G`** alterna Manual/Auto sobre la selección. En la sala y en batalla puedes además asignar **escuadrones**, **anclas** («mantenerse cerca de X») y un **ciclo de kiteo por cooldowns** por escuadrón; la batalla de ejemplo 20v20 lo demuestra en acción.
 
 ## Índice
 
@@ -16,6 +16,7 @@ Cómo funciona la IA automática de batalla de Albion ZvZ RTS y cómo configurar
 8. [Simulaciones, comparador, turnos, online y replays](#8-simulaciones-comparador-turnos-online-y-replays)
 9. [Esquema JSON y ejemplos](#9-esquema-json-y-ejemplos)
 10. [Solución de problemas y buenas prácticas](#10-solución-de-problemas-y-buenas-prácticas)
+11. [Escuadrones, anclas y ciclo de kiteo por cooldowns](#11-escuadrones-anclas-y-ciclo-de-kiteo-por-cooldowns)
 
 ---
 
@@ -139,6 +140,9 @@ Cada regla tiene:
 | `alliesInRange` + `range` | Número de aliados vivos distintos de la propia unidad dentro del radio (por defecto 8 m) |
 | `alliesAlivePct` | Porcentaje de unidades del equipo propio que siguen vivas |
 | `enemiesAlivePct` | Porcentaje de unidades del equipo contrario que siguen vivas |
+| `selfCoreReadyPct` | % de habilidades clave propias listas (`coreKeys` del ciclo de kiteo del escuadrón; por defecto Q/W/E) |
+| `squadReadyPct` | % agregado de habilidades clave listas de todas las unidades vivas del escuadrón |
+| `anchorDist` | Distancia en metros hasta el ancla actual de la unidad (0 si no tiene ancla) |
 
 | Acción (clave JSON) | Valores | Efecto |
 | --- | --- | --- |
@@ -311,7 +315,8 @@ El archivo [`docs/examples/autopilot-profiles.json`](examples/autopilot-profiles
 }
 ```
 
-- `UnitBehaviorConfig` (lo que se guarda por ranura de equipo) es `{ "mode": "auto" | "manual", "profileId": "tank" | "custom:…", "profile": { … } }`.
+- `UnitBehaviorConfig` (lo que se guarda por ranura de equipo) es `{ "mode": "auto" | "manual", "profileId": "tank" | "custom:…", "profile": { … }, "squadId": "1".."4", "anchor": { "kind": "none" | "squad" | "unit" | "point", "radius": 8, … } }`.
+- La batalla de ejemplo 20v20 de escuadrones está documentada en [`docs/examples/squads-example.json`](examples/squads-example.json) y se abre desde **Batalla de ejemplo → Ejemplo de kiteo**.
 - `BehaviorProfile` es el objeto del ejemplo; `id` de perfiles personalizados empieza por `custom:` y `builtin` es `false`.
 - Los archivos de ejemplo son **documentación de referencia**: no hay botón de importación/exportación de perfiles en la interfaz; replica los valores en **Perfiles** o utilízalos como base para scripts/pruebas. El test `tests/autopilot.test.ts` valida que todos los perfiles de ejemplo son coherentes con el motor.
 
@@ -337,3 +342,89 @@ El archivo [`docs/examples/autopilot-profiles.json`](examples/autopilot-profiles
 - Para comportamientos reactivos usa `selfHpPct`/`lowestAllyHpPct`; para fases usa `timeSec`; para agrupar uso de AoE usa `enemiesInRange`.
 - Prueba los cambios con el **Comparador A/B** usando las mismas semillas y guarda el equipo si te gusta el resultado.
 - Si una unidad debe hacer algo muy puntual, pásala a Manual, da la orden y devuélvela a Auto; o edita su perfil si quieres que lo haga siempre.
+
+---
+
+## 11. Escuadrones, anclas y ciclo de kiteo por cooldowns
+
+Esta capa amplía el autopiloto para combates grandes (10v10/20v20): divide cada equipo en hasta **4 escuadrones** con centro, líder, anclas y ciclo de kiteo propios. Lo tienes en la sala (botón **Escuadrones** y controles por tarjeta) y en vivo durante la batalla (selectores **Escuadrón / Ancla** en la ficha y HUD de escuadrones).
+
+### 11.1 Escuadrones (`squadId`)
+
+- Cada ranura pertenece a un escuadrón `1`–`4` (por defecto `1`). En la tarjeta de cada ranura de la sala eliges su **Escuadrón** y el ancla; en la ficha de batalla puedes cambiarlo en caliente (comando `behavior` con `squadId`, registrado en replays y online).
+- Cada escuadrón tiene su propio **centro** (media de sus unidades vivas), **líder** (primera unidad viva en orden de ranura) y **porcentaje de habilidades clave listas** (`squadReadyPct`).
+- El posicionamiento Delante/Detrás/Escoltar, el kiteo, la retirada y el reagrupamiento del autopiloto se calculan respecto al centro del **escuadrón**, no al de todo el equipo. Con un solo escuadrón (por defecto) coincide con el centro del equipo.
+- En 20v20 puedes tener dos grupos de kiteo independientes (ranuras 1–10 = escuadrón 1, 11–20 = escuadrón 2): cada uno se repliega y vuelve a cargar con sus propios cooldowns.
+
+### 11.2 Ancla: «mantenerse cerca de X» (`anchor`)
+
+Cada ranura puede configurar un ancla con su **radio máximo** en metros:
+
+| Tipo (`kind`) | Ancla | Uso |
+| --- | --- | --- |
+| `none` | Sin ancla | Comportamiento normal (por defecto) |
+| `squad` | Centro del escuadrón | Mantener al tanque/líder cerca del bloque |
+| `unit` | Una unidad concreta de tu equipo (`slot`, 0-based) | DPS/sanadores pegados a su tanque o sanador (p. ej. «A1», «A11») |
+| `point` | Coordenadas fijas del mapa (`x`, `y`) | Punto de reunión o zona concreta |
+
+- **Regla de decisión:** si la unidad está a más del `radius` del ancla, el autopiloto **prioriza volver** hacia ella (emite `move` hacia el ancla, con pathfinding) y pospone ataque/habilidades hasta estar dentro. Dentro del radio actúa según su perfil.
+- **Reserva determinista:** si el ancla es una unidad y muere, se usa el siguiente **tanque** vivo del escuadrón, si no un **sanador**, y si no el **centro del escuadrón**. La ficha muestra «(reserva)» cuando aplica.
+- La distancia al ancla está disponible en reglas avanzadas con la métrica `anchorDist` (por ejemplo «si `anchorDist > 10` → postura Agresiva»).
+- En sala y batalla puedes cambiar ancla, unidad seguida, punto o radio en caliente; se emite como comando `behavior` (`anchor`, `anchorRadius`).
+
+### 11.3 Ciclo de kiteo del escuadrón (cooldowns)
+
+En **Escuadrones → Guardar escuadrones** configuras por escuadrón:
+
+| Campo | Clave JSON | Efecto |
+| --- | --- | --- |
+| Nombre | `name` | Nombre visible en HUD, sala y timeline |
+| Activar ciclo | `enabled` | Activa el director de escuadrón (por defecto desactivado) |
+| Retirarse si listas < | `retreatBelowPct` | % de habilidades clave listas por debajo del cual el escuadrón pasa a **Reagrupando** |
+| Volver a cargar si listas ≥ | `engageAbovePct` | % de habilidades clave listas necesario para volver a **Cargando** (junto con el agrupamiento) |
+| Agrupados mínimos para cargar | `regroupPct` | % de unidades vivas dentro del radio de reagrupamiento respecto al líder |
+| Radio de reagrupamiento | `rallyRadius` | Radio en metros alrededor del líder usado para medir agrupamiento y marcar el círculo en el campo |
+| Tiempo máx. reagrupando | `maxRetreatSec` | Vuelve a cargar pasado este tiempo aunque no se cumpla el umbral (0 = sin límite) |
+| Habilidades clave | `coreKeys` | Ranuras (`q,w,e,head,armor,shoes,potion`) cuyos enfriamientos se monitorizan; por defecto `q,w,e` |
+
+**Director determinista (en `World.step`):**
+
+1. Calcula `readyPct` = habilidades clave listas / habilidades clave disponibles del escuadrón y `groupedPct` = % de unidades vivas a ≤ `rallyRadius` del líder.
+2. En **Cargando** (`engage`): si `readyPct < retreatBelowPct`, pasa todo el escuadrón a **Reagrupando** (`regroup`).
+3. En **Reagrupando**: todas las unidades Auto del escuadrón se mueven juntas hacia un punto alejado del enemigo alrededor del centro del escuadrón, **sin lanzar habilidades** (sí pueden esquivar telegraphs y beber poción); esperan. Vuelve a **Cargando** si `readyPct >= engageAbovePct` **y** `groupedPct >= regroupPct`, o si se agota `maxRetreatSec`.
+4. Cada transición registra log, evento de timeline **🛡** (`kind: 'squad'`) y se refleja en el HUD; al ser estado del mundo determinista funciona igual en tiempo real, turnos, replays, online y comparador A/B.
+
+### 11.4 Cómo usarlo en la interfaz
+
+- **Sala:** cada tarjeta de ranura añade los selectores **Escuadrón** y **Ancla** (con unidad seguida, punto X/Y y radio si aplica). El botón **Escuadrones** de la cabecera del equipo abre el editor de nombres, umbrales, radio, tiempo y habilidades clave. Todo se guarda con el equipo, la biblioteca local, los replays y la sala online.
+- **Batalla:** arriba a la derecha verás el **HUD de escuadrones** con estado (`Cargando` / `Reagrupando`), vivos, líder, `% listas` y `% agrupados`, además de una barra con los umbrales de retirada/carga. En el campo se dibuja el círculo de reagrupamiento del líder. En la ficha de la unidad seleccionada tienes **Escuadrón** y **Ancla** en caliente; el roster muestra `E2` para escuadrones distintos de 1.
+- **Guía interactiva:** desde la portada pulsa **Batalla de ejemplo → Ejemplo de kiteo** (tiempo real o por turnos). Es un 20v20 con dos escuadrones por bando (Alfa en ranuras 1–10, Bravo en 11–20): el tanque de cada bloque es el ancla de su escuadrón, todos los demás lo siguen a ≤7 m y el ciclo de kiteo se activa con Q/W/E. La guía te pide seleccionar una unidad, mirar el HUD, observar una retirada y la vuelta a cargar, y probar a cambiar Ancla/Escuadrón/Control en caliente (`G` alterna Auto/Manual).
+
+### 11.5 Reglas de ejemplo con cooldowns y ancla
+
+En [`docs/examples/autopilot-profiles.json`](examples/autopilot-profiles.json) se incluyen dos perfiles nuevos:
+
+- **Kiter de escuadrón:** `selfCoreReadyPct <= 34` → kiteo al 80 % y retirada al 65 %; `squadReadyPct < 50` → posición Detrás y kiteo 70 %.
+- **Tanque anclado al escuadrón:** `anchorDist > 10` → posición Delante, postura Agresiva y retirada al 45 %.
+
+```json
+{
+  "squadId": "1",
+  "anchor": { "kind": "unit", "slot": 0, "radius": 7 },
+  "squad": {
+    "id": "1",
+    "name": "Escuadrón Alfa (kiteo)",
+    "kiteCycle": {
+      "enabled": true,
+      "retreatBelowPct": 66,
+      "engageAbovePct": 95,
+      "regroupPct": 80,
+      "rallyRadius": 7,
+      "maxRetreatSec": 10,
+      "coreKeys": ["q", "w", "e"]
+    }
+  }
+}
+```
+
+La batalla de ejemplo completa (ranuras, anclas y ciclos de ambos escuadrones) está en [`docs/examples/squads-example.json`](examples/squads-example.json) y se valida con `tests/squad.test.ts`, que también comprueba que el ejemplo 20v20 es determinista y genera transiciones de reagrupamiento y nueva carga.

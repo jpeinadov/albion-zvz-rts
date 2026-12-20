@@ -14,8 +14,62 @@ export type TargetPriority = 'nearest' | 'lowestHp' | 'healer' | 'boss';
 export type BehaviorMode = 'auto' | 'manual';
 export type BehaviorRole = 'tank' | 'healer' | 'ranged' | 'melee' | 'support';
 export type BehaviorPositioning = 'front' | 'back' | 'hold' | 'escort';
-export type BehaviorMetric = 'always' | 'selfHpPct' | 'selfEnergyPct' | 'lowestAllyHpPct' | 'timeSec' | 'enemiesInRange' | 'alliesInRange' | 'alliesAlivePct' | 'enemiesAlivePct';
+export type BehaviorMetric = 'always' | 'selfHpPct' | 'selfEnergyPct' | 'lowestAllyHpPct' | 'timeSec' | 'enemiesInRange' | 'alliesInRange' | 'alliesAlivePct' | 'enemiesAlivePct' | 'selfCoreReadyPct' | 'squadReadyPct' | 'anchorDist';
 export type BehaviorOp = '<' | '<=' | '>' | '>=' | '==';
+/** Anclaje «mantenerse cerca de X»: ninguna, centro del escuadrón, una unidad de la misma plantilla o un punto fijo. */
+export type BehaviorAnchorKind = 'none' | 'squad' | 'unit' | 'point';
+
+export interface BehaviorAnchor {
+  kind: BehaviorAnchorKind;
+  /** Radio máximo en metros antes de volver hacia el ancla. */
+  radius: number;
+  /** Índice de ranura (0-based) dentro del mismo equipo cuando kind === 'unit'. */
+  slot?: number;
+  /** Coordenadas de mapa cuando kind === 'point'. */
+  x?: number;
+  y?: number;
+}
+
+export type SquadTacticState = 'engage' | 'regroup';
+
+/** Ciclo configurable de kiteo/carga de un escuadrón según los cooldowns de sus habilidades. */
+export interface SquadKiteCycle {
+  enabled: boolean;
+  /** % de habilidades clave listas por debajo del cual el escuadrón se retira a reagrupar. */
+  retreatBelowPct: number;
+  /** % de habilidades clave listas por encima del cual puede volver a cargar (si está agrupado). */
+  engageAbovePct: number;
+  /** % mínimo de unidades del escuadrón dentro del radio de reagrupamiento para cargar. */
+  regroupPct: number;
+  /** Radio (m) para considerar agrupada a una unidad respecto al líder del escuadrón. */
+  rallyRadius: number;
+  /** Tiempo máximo (s) en reagrupamiento antes de volver a cargar; 0 = sin límite. */
+  maxRetreatSec: number;
+  /** Ranuras de habilidad que cuentan como cooldown clave del ciclo. */
+  coreKeys: AbilityKey[];
+}
+
+export interface SquadConfig {
+  id: string;
+  name: string;
+  kiteCycle: SquadKiteCycle;
+}
+
+/** Estado en vivo de un escuadrón para el HUD y la guía de ejemplos. */
+export interface SquadStatus {
+  id: string;
+  name: string;
+  enabled: boolean;
+  state: SquadTacticState;
+  readyPct: number;
+  groupedPct: number;
+  alive: number;
+  total: number;
+  leaderId?: string;
+  retreatBelowPct: number;
+  engageAbovePct: number;
+  rallyRadius: number;
+}
 
 export interface BehaviorCondition {
   metric: BehaviorMetric;
@@ -79,6 +133,10 @@ export interface UnitBehaviorConfig {
   profileId: string;
   /** Instantánea del perfil (incluida para perfiles personalizados y determinismo de replays). */
   profile?: BehaviorProfile;
+  /** Escuadrón al que pertenece la ranura ('1'..'4'; por defecto '1'). */
+  squadId?: string;
+  /** Anclaje «mantenerse cerca de X» por ranura. */
+  anchor?: BehaviorAnchor;
 }
 export type SfxKind = 'hit' | 'heal' | 'shield' | 'telegraph' | 'death' | 'finish' | 'cast_fire' | 'cast_frost' | 'cast_holy' | 'cast_nature' | 'cast_arcane' | 'cast_curse' | 'cast_physical';
 export interface SfxCue { id: number; kind: SfxKind; team?: TeamId; power?: number; }
@@ -459,6 +517,10 @@ export interface UnitState {
   behaviorProfileName: string;
   /** Instantánea del perfil activo (reglas incluidas) usada por el autopiloto. */
   behaviorProfile?: BehaviorProfile;
+  /** Escuadrón actual (1..4); los escuadrones tienen centro, líder y ciclo de kiteo propios. */
+  squadId: string;
+  /** Anclaje actual «mantenerse cerca de X». */
+  anchor: BehaviorAnchor;
   /** Ruta de navegación calculada (waypoints) hacia el destino actual. */
   navPath?: Vec2[] | null;
   /** Destino para el que se calculó navPath. */
@@ -537,6 +599,12 @@ export interface Command {
   /** Cambio de perfil de comportamiento (puede incluir la instantánea del perfil). */
   behaviorProfileId?: string;
   behaviorProfile?: BehaviorProfile;
+  /** Cambio de escuadrón ('1'..'4') para las unidades de la orden. */
+  squadId?: string;
+  /** Cambio de anclaje «mantenerse cerca de X». */
+  anchor?: BehaviorAnchor;
+  /** Cambio de radio del anclaje actual (metros). */
+  anchorRadius?: number;
 }
 
 export interface ProjectileVisual {
@@ -658,7 +726,7 @@ export interface TimelineEvent {
   id: number;
   t: number;
   tick: number;
-  kind: 'kill' | 'cast' | 'bossPhase' | 'objective' | 'behavior';
+  kind: 'kill' | 'cast' | 'bossPhase' | 'objective' | 'behavior' | 'squad';
   team?: TeamId;
   unitId?: string;
   spellId?: string;
