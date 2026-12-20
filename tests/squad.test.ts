@@ -12,8 +12,9 @@ import {
 import { squadKiteExample, SQUAD_KITEO_EXAMPLE_LABEL } from '../src/engine/exampleBattles';
 import { presetTeam } from '../src/engine/presets';
 import { parseReplayJson, saveReplay, saveTeamToLibrary, loadSavedTeams } from '../src/engine/storage';
-import type { BehaviorProfile, SquadConfig, UnitBehaviorConfig } from '../src/engine/types';
+import type { BehaviorProfile, SquadConfig, UnitBehaviorConfig, Vec2 } from '../src/engine/types';
 import { World } from '../src/engine/world';
+import { dist } from '../src/engine/util';
 import { TurnLockstepSession } from '../src/net/client';
 
 class MemoryStorage {
@@ -195,6 +196,48 @@ describe('Escuadrones, anclas y ciclo de kiteo por cooldowns', () => {
     expect(statuses[0].enabled).toBe(true);
     expect(statuses[1].leaderId).toBe('A11');
     expect(statuses[0].leaderId).toBe('A1');
+    expect(statuses[0].hpPct).toBeGreaterThan(0);
+    expect(statuses[0].hpPct).toBeLessThanOrEqual(100);
+
+    // Vida del escuadrón para el HUD: 100 % al inicio y baja proporcionalmente al daño.
+    const fresh = squadCycleWorld(15, 20);
+    expect(fresh.squadStatuses(0)[0].hpPct).toBe(100);
+    const a1 = fresh.get('A1')!;
+    a1.hp = fresh.effectiveMaxHealth(a1) * 0.5;
+    expect(fresh.squadStatuses(0)[0].hpPct).toBeLessThan(100);
+    expect(fresh.squadStatuses(0)[0].hpPct).toBeGreaterThan(50);
+
+    // El repliegue usa un punto fijo cercano (≈2–3,5 m) y no sigue retrocediendo mientras dura el reagrupamiento.
+    const probe = squadCycleWorld(202620, 25);
+    const pa = new AutopilotController(0, probe);
+    const pb = new AutopilotController(1, probe);
+    let sawRegroup = false;
+    let firstEnded = false;
+    let rallyAtStart: Vec2 | null = null;
+    let centerAtStart: Vec2 | null = null;
+    let maxCenterDrift = 0;
+    for (let i = 0; i < 500 && !probe.result; i++) {
+      pa.tick(); pb.tick(); probe.step(0.05);
+      const st = probe.getSquadTacticState(0, '1');
+      if (!sawRegroup && st === 'regroup') {
+        sawRegroup = true;
+        rallyAtStart = probe.getSquadRallyPoint(0, '1');
+        centerAtStart = squadCenter(probe, 0, '1');
+        expect(rallyAtStart).toBeTruthy();
+        expect(centerAtStart).toBeTruthy();
+        expect(dist(centerAtStart!, rallyAtStart!)).toBeLessThanOrEqual(4);
+      } else if (sawRegroup && !firstEnded) {
+        if (st === 'regroup') {
+          expect(probe.getSquadRallyPoint(0, '1')).toEqual(rallyAtStart);
+          maxCenterDrift = Math.max(maxCenterDrift, dist(squadCenter(probe, 0, '1'), centerAtStart!));
+        } else {
+          firstEnded = true;
+        }
+      }
+    }
+    expect(sawRegroup).toBe(true);
+    expect(firstEnded).toBe(true);
+    expect(maxCenterDrift).toBeLessThanOrEqual(5.5);
   });
 
   it('el ejemplo 20v20 de kiteo en escuadrones está bien formado y es determinista', () => {

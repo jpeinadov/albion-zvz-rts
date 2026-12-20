@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.7.0** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.7.1** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 

@@ -283,11 +283,22 @@ export class AutopilotController {
     }
 
     // Ciclo de kiteo del escuadrón: en reagrupamiento todo el escuadrón se retira
-    // junto hasta recuperar los cooldowns y reagruparse; no lanza habilidades.
+    // junto hasta un punto fijo cercano detrás del centro (para no alejarse en
+    // exceso y poder volver a cargar rápido) y espera sin lanzar habilidades.
     const cycle = squadConfigFor(this.world, unit.team, unit.squadId).kiteCycle;
     if (cycle.enabled && this.world.getSquadTacticState(unit.team, unit.squadId) === 'regroup') {
+      const rallyPoint = this.world.getSquadRallyPoint(unit.team, unit.squadId);
+      if (rallyPoint) {
+        if (dist(unit.pos, rallyPoint) > 0.45) {
+          this.orderMove(unit, rallyPoint, false);
+        } else if (unit.order !== 'hold') {
+          this.emit({ type: 'hold', unitIds: [unit.id] });
+        }
+        return;
+      }
       const nearest = this.nearestEnemy(unit, ctx.enemies);
-      const dest = this.retreatPos(unit, ctx, nearest, center, Math.max(4.5, cycle.rallyRadius));
+      const step = Math.min(3, Math.max(2, cycle.rallyRadius * 0.35));
+      const dest = this.retreatPos(unit, ctx, nearest, center, step);
       this.orderMove(unit, dest, false);
       return;
     }

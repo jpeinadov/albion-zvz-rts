@@ -1183,3 +1183,21 @@ input:hover, select:hover { border-color: #3a4a5d; }
   .squad-modal-body { grid-template-columns: 1fr; }
   .squad-hud { width: 210px; }
 }
+
+/* ── HUD de escuadrones en la barra superior (azul izquierda / rojo derecha) ── */
+.team-bar-squads { display: flex; flex-direction: column; gap: 3px; margin-top: 3px; }
+.team-squad { display: flex; flex-direction: column; gap: 2px; padding: 3px 5px 4px; border: 1px solid rgba(255,255,255,0.07); border-radius: 7px; background: rgba(255,255,255,0.035); }
+.team-squad.regroup { border-color: rgba(255,209,102,0.45); background: rgba(255,209,102,0.075); }
+.team-squad.disabled { opacity: 0.86; }
+.team-squad-head { display: flex; align-items: baseline; gap: 5px; font-size: 9.5px; line-height: 1.25; }
+.team-bar.red .team-squad-head { flex-direction: row-reverse; }
+.team-squad-name { font-weight: 700; color: #e7eef7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-squad-meta { color: #a7b6c8; font-size: 9px; white-space: nowrap; margin-left: auto; }
+.team-bar.red .team-squad-meta { margin-left: 0; margin-right: auto; }
+.team-bar .bar.squad { height: 4px; width: 100%; flex: none; background: rgba(255,255,255,0.09); }
+.team-bar.blue .bar.squad > div { background: linear-gradient(90deg, #2f7fe0, #63baff); }
+.team-bar.red .bar.squad > div { background: linear-gradient(90deg, #ff8c8c, #e54242); margin-left: auto; }
+.team-squad-foot { display: flex; align-items: center; gap: 4px; font-size: 8.5px; color: #93a4b8; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+.team-bar.red .team-squad-foot { flex-direction: row-reverse; }
+.team-squad-foot .squad-state { font-size: 7.5px; padding: 0 4px; line-height: 1.45; }
+.team-squad-foot > span:last-child { overflow: hidden; text-overflow: ellipsis; }

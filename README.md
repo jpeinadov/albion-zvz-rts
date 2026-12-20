@@ -4,7 +4,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 
 **Enlaces rápidos:** [Demo en GitHub Pages](https://jpeinadov.github.io/albion-zvz-rts/) · [Descargas / Releases](https://github.com/jpeinadov/albion-zvz-rts/releases) · [Manual de usuario](docs/MANUAL.md) · [Guía del autopiloto](docs/AUTOPILOT.md) · [Historial de cambios](CHANGELOG.md)
 
-**Última release:** [`v0.7.0`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.7.0) — escuadrones, anclas «mantenerse cerca de X» y ciclo de kiteo por cooldowns, con batalla de ejemplo 20v20 guiada.
+**Última release:** [`v0.7.1`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.7.1) — vida de escuadrones azul/rojo simultánea en la barra superior y repliegue de kiteo más corto y estable.
 
 > Demo estática sin PvP online. Para jugar online, descarga un paquete portable o ejecuta el servidor local.
 
@@ -68,7 +68,7 @@ npm start             # http://127.0.0.1:8877 (interfaz + WebSocket)
 
 - Al iniciar una batalla, **todas las unidades juegan en Auto** con el perfil de su rol; la Batalla de ejemplo empieza en Manual para que la guía tenga sentido.
 - En la **sala**, cada tarjeta tiene botón **Auto / Manual**, selector de perfil y selectores de **Escuadrón** y **Ancla**. Los botones **Perfiles** y **Escuadrones** abren el editor de perfiles/reglas y el del ciclo de kiteo por cooldowns.
-- En **batalla**, la ficha de unidad permite cambiar **Control**, **Perfil**, **Escuadrón** y **Ancla** de lo seleccionado; la tecla **`G`** alterna Manual/Auto. El HUD de escuadrones muestra `Cargando/Reagrupando`, % de habilidades listas y % agrupados.
+- En **batalla**, la ficha de unidad permite cambiar **Control**, **Perfil**, **Escuadrón** y **Ancla** de lo seleccionado; la tecla **`G`** alterna Manual/Auto. La vida y el estado de los escuadrones se ven en la barra superior: azules a la izquierda y rojos a la derecha, con `Cargando/Reagrupando`, % de habilidades listas y % agrupados.
 - Si das una orden manual a una unidad en Auto, pasa a **Manual** automáticamente («Control manual») para que el autopiloto no la sobrescriba. Vuelve a Auto cuando quieras.
 - Ejemplos listos para copiar (perfiles, reglas por cooldowns/áncla y la batalla 20v20 de escuadrones) en **[docs/AUTOPILOT.md](docs/AUTOPILOT.md)** y **[docs/examples/](docs/examples/)**.
 

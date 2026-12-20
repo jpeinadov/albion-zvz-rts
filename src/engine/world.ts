@@ -166,7 +166,7 @@ export class World {
   readonly initialSetup: { mode: GameMode; mapId: string; seed: number; maxDuration: number; teams: { a: Build[]; b: Build[] }; mobs?: { a?: BossSpawnSpec[]; b?: BossSpawnSpec[] }; telegraph?: { teams?: TeamId[]; minDelay?: number }; objective?: ObjectiveKind; objectiveTarget?: number; behaviors?: { a?: UnitBehaviorConfig[]; b?: UnitBehaviorConfig[] }; squads?: { a?: SquadConfig[]; b?: SquadConfig[] } };
   /** Escuadrones configurados por equipo (siempre 4: '1'..'4'). */
   readonly squadConfigs: [SquadConfig[], SquadConfig[]];
-  private squadTactics = new Map<string, { state: SquadTacticState; since: number }>();
+  private squadTactics = new Map<string, { state: SquadTacticState; since: number; rallyPoint?: Vec2 }>();
   /** Órdenes aplicadas durante la partida, en orden (incluye IA). */
   recordedCommands: Command[] = [];
   /** Señales de audio procedural (solo visual/UI; no afectan a la simulación). */
@@ -1126,17 +1126,55 @@ export class World {
     return this.squadTactics.get(team + ':' + id)?.state ?? 'engage';
   }
 
+  /**
+   * Punto fijo de reagrupamiento del escuadrón mientras está en `regroup`.
+   * Se calcula una sola vez al iniciar el repliegue (unos metros detrás del
+   * centro, lejos del enemigo) para que las unidades no sigan retrocediendo
+   * indefinidamente mientras se reagrupan.
+   */
+  getSquadRallyPoint(team: TeamId, squadId: string): Vec2 | null {
+    const id = sanitizeSquadId(squadId);
+    const info = this.squadTactics.get(team + ':' + id);
+    if (!info || info.state !== 'regroup' || !info.rallyPoint) return null;
+    return { x: info.rallyPoint.x, y: info.rallyPoint.y };
+  }
+
+  private computeSquadRallyPoint(team: TeamId, config: SquadConfig): Vec2 {
+    const center = squadCenter(this, team, config.id);
+    const foes = this.units.filter((u) => u.team !== team && this.isTargetable(u));
+    let away: Vec2;
+    if (foes.length) {
+      let ex = 0; let ey = 0;
+      for (const f of foes) { ex += f.pos.x; ey += f.pos.y; }
+      ex /= foes.length; ey /= foes.length;
+      const dx = center.x - ex; const dy = center.y - ey;
+      const dl = Math.hypot(dx, dy);
+      away = dl > 0.05 ? { x: dx / dl, y: dy / dl } : { x: team === 0 ? -1 : 1, y: 0 };
+    } else {
+      away = { x: team === 0 ? -1 : 1, y: 0 };
+    }
+    // Repliegue corto: entre 1,5 y 3,5 m (35 % del radio de reagrupamiento).
+    const step = Math.max(1.5, Math.min(3.5, config.kiteCycle.rallyRadius * 0.35));
+    return this.clampToMap({ x: center.x + away.x * step, y: center.y + away.y * step });
+  }
+
   private squadStatusFrom(team: TeamId, config: SquadConfig): SquadStatus {
     const members = squadMembers(this, team, config.id).filter((u) => !u.isBoss);
     const alive = members.filter((u) => u.alive);
     const leader = alive[0];
     const cycle = config.kiteCycle;
+    let hp = 0; let maxHp = 0;
+    for (const u of members) {
+      maxHp += Math.max(1, this.effectiveMaxHealth(u));
+      if (u.alive) hp += Math.max(0, u.hp);
+    }
+    const hpPct = maxHp > 0 ? Math.round((hp / maxHp) * 1000) / 10 : 0;
     const readyPct = alive.length ? Math.round(squadReadyPct(this, team, config.id, cycle.coreKeys) * 10) / 10 : 100;
     const groupedPct = alive.length ? Math.round(squadGroupedPct(this, team, config.id, cycle.rallyRadius, leader?.pos) * 10) / 10 : 0;
     return {
       id: config.id, name: config.name, enabled: cycle.enabled,
       state: this.getSquadTacticState(team, config.id),
-      readyPct, groupedPct, alive: alive.length, total: members.length,
+      hpPct, readyPct, groupedPct, alive: alive.length, total: members.length,
       ...(leader ? { leaderId: leader.id } : {}),
       retreatBelowPct: cycle.retreatBelowPct, engageAbovePct: cycle.engageAbovePct, rallyRadius: cycle.rallyRadius,
     };
@@ -1179,7 +1217,9 @@ export class World {
           if (!this.squadTactics.has(key)) this.squadTactics.set(key, prev);
           continue;
         }
-        this.squadTactics.set(key, { state: next, since: this.time });
+        const nextInfo: { state: SquadTacticState; since: number; rallyPoint?: Vec2 } = { state: next, since: this.time };
+        if (next === 'regroup') nextInfo.rallyPoint = this.computeSquadRallyPoint(team, config);
+        this.squadTactics.set(key, nextInfo);
         const leader = alive[0];
         const center = squadCenter(this, team, config.id);
         const detail = next === 'regroup'

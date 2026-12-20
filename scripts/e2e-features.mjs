@@ -449,11 +449,17 @@ await page.waitForSelector('.battle-screen', { timeout: 10000 });
 await sleep(700);
 const exampleTitle = await page.$eval('.bt-match strong', (e) => e.textContent);
 assert(exampleTitle.includes('Kiteo en escuadrones') && exampleTitle.includes('Ejemplo guiado'), 'título del ejemplo 20v20: ' + exampleTitle);
-assert((await page.$$('.squad-card')).length === 2, 'HUD con dos escuadrones');
-const squadHudText = await page.$eval('.squad-hud', (e) => e.textContent.replace(/\s+/g, ' '));
-assert(squadHudText.includes('Escuadrón Alfa') && squadHudText.includes('Escuadrón Bravo') && squadHudText.includes('Cargando'), 'HUD de escuadrones con nombres y estado: ' + squadHudText.slice(0, 130));
+assert((await page.$$('.team-bar.blue .team-squad')).length === 2, 'barra superior izquierda con los dos escuadrones azules');
+assert((await page.$$('.team-bar.red .team-squad')).length === 2, 'barra superior derecha con los dos escuadrones rojos');
+const blueBarBox = await page.$eval('.team-bar.blue', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, w: r.width }; });
+const redBarBox = await page.$eval('.team-bar.red', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, w: r.width }; });
+assert(blueBarBox.x + blueBarBox.w <= redBarBox.x, 'vida azul a la izquierda y roja a la derecha, visibles a la vez');
+const squadHudText = await page.$eval('.bt-score', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(squadHudText.includes('Alfa') && squadHudText.includes('Bravo') && squadHudText.includes('Cargando'), 'escuadrones con nombres y estado en la barra superior: ' + squadHudText.slice(0, 150));
+const squadHealthWidths = await page.$$eval('.team-squad .bar.squad > div', (els) => els.map((e) => parseFloat(e.style.width) || 0));
+assert(squadHealthWidths.length === 4 && squadHealthWidths.every((w) => w > 0 && w <= 100), 'barras de vida de los 4 escuadrones presentes: ' + squadHealthWidths.join(', '));
 const guideText = await page.$eval('.tutorial-panel', (e) => e.textContent.replace(/\s+/g, ' '));
-assert(guideText.includes('Kiteo en escuadrones') && guideText.includes('0/5 pasos'), 'guía interactiva de 5 pasos del ejemplo de kiteo: ' + guideText.slice(0, 90));
+assert(guideText.includes('Kiteo en escuadrones') && /[0-5]\/5 pasos/.test(guideText), 'guía interactiva de 5 pasos del ejemplo de kiteo: ' + guideText.slice(0, 90));
 // Seleccionar una unidad desde el roster y cambiar su ancla en caliente.
 await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
 await sleep(200);
@@ -470,9 +476,9 @@ await page.select('.squad-controls select[aria-label="Ancla de la unidad"]', 'sq
 await sleep(160);
 // Acelerar 2× y esperar las transiciones de ciclo (reagrupar y volver a cargar).
 await page.evaluate(() => [...document.querySelectorAll('.bt-controls button')].find((b) => b.textContent?.includes('1×'))?.click());
-await page.waitForSelector('.squad-card.regroup', { timeout: 15000 });
-const regroupHud = await page.$eval('.squad-hud', (e) => e.textContent.replace(/\s+/g, ' '));
-assert(regroupHud.includes('Reagrupando'), 'HUD muestra Reagrupando durante la retirada: ' + regroupHud.slice(0, 130));
+await page.waitForSelector('.team-squad.regroup', { timeout: 15000 });
+const regroupHud = await page.$eval('.bt-score', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(regroupHud.includes('Reagrupando'), 'barra superior muestra Reagrupando durante la retirada: ' + regroupHud.slice(0, 150));
 await page.waitForFunction(() => document.querySelectorAll('.tutorial-steps li.done').length >= 5, { timeout: 25000 });
 const guideDone = await page.$eval('.tutorial-panel .tutorial-head small', (e) => e.textContent.trim());
 assert(guideDone === '5/5 pasos', 'guía completada tras observar retirada y nueva carga: ' + guideDone);

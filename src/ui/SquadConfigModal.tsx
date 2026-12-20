@@ -96,7 +96,7 @@ export function SquadConfigModal({ squads, sideLabel, onSave, onClose }: {
               </div>
             </div>
             <div className="manual-callout">
-              <strong>Cómo funciona:</strong> cuando el % de habilidades clave listas del escuadrón cae por debajo del umbral de retirada, todas sus unidades en Auto se repliegan hacia el centro del escuadrón y esperan sin lanzar habilidades. Cuando recuperan el umbral de carga y al menos el % agrupado está dentro del radio del líder (o vence el tiempo máximo), todo el escuadrón vuelve a cargar a la vez. Puedes cambiarlo por escuadrón y verlo en vivo en el HUD de la batalla.
+              <strong>Cómo funciona:</strong> cuando el % de habilidades clave listas del escuadrón cae por debajo del umbral de retirada, todas sus unidades en Auto dan unos pasos atrás juntas hacia un punto fijo cercano (2–3,5 m detrás del centro) y esperan sin lanzar habilidades. Cuando recuperan el umbral de carga y al menos el % agrupado está dentro del radio del líder (o vence el tiempo máximo), todo el escuadrón vuelve a cargar a la vez sin tener que recorrer una gran distancia. Puedes cambiarlo por escuadrón y ver la vida y el estado de los escuadrones azules (izquierda) y rojos (derecha) en la barra superior de la batalla.
             </div>
           </section>
         </div>

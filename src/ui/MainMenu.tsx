@@ -160,7 +160,7 @@ function TutorialChoiceModal({ onClose, onChoose, onChooseSquad }: { onClose: ()
           {onChooseSquad && (
             <>
               <h3 className="example-battle-title squad-example-title">20 vs 20 · Kiteo en escuadrones</h3>
-              <p className="muted">Dos escuadrones por bando con su propio ancla («mantenerse cerca del tanque»), centro y ciclo de <strong>Cargar → Retirar/Reagrupar → Cargar</strong> según las habilidades clave listas. El autopiloto ya está activo: observa el HUD de escuadrones y prueba a cambiar Ancla, Escuadrón o Auto/Manual en caliente.</p>
+              <p className="muted">Dos escuadrones por bando con su propio ancla («mantenerse cerca del tanque»), centro y ciclo de <strong>Cargar → Retirar/Reagrupar → Cargar</strong> según las habilidades clave listas. El autopiloto ya está activo: observa la vida y el estado de los escuadrones azules (izquierda) y rojos (derecha) en la barra superior y prueba a cambiar Ancla, Escuadrón o Auto/Manual en caliente.</p>
               <div className="tutorial-choice-grid">
                 <button type="button" className="tutorial-choice squad-example-choice" onClick={() => onChooseSquad('realtime')}>
                   <span className="choice-icon"><Zap size={24} /></span>

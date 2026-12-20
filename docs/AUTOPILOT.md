@@ -347,7 +347,7 @@ El archivo [`docs/examples/autopilot-profiles.json`](examples/autopilot-profiles
 
 ## 11. Escuadrones, anclas y ciclo de kiteo por cooldowns
 
-Esta capa amplía el autopiloto para combates grandes (10v10/20v20): divide cada equipo en hasta **4 escuadrones** con centro, líder, anclas y ciclo de kiteo propios. Lo tienes en la sala (botón **Escuadrones** y controles por tarjeta) y en vivo durante la batalla (selectores **Escuadrón / Ancla** en la ficha y HUD de escuadrones).
+Esta capa amplía el autopiloto para combates grandes (10v10/20v20): divide cada equipo en hasta **4 escuadrones** con centro, líder, anclas y ciclo de kiteo propios. Lo tienes en la sala (botón **Escuadrones** y controles por tarjeta) y en vivo durante la batalla (selectores **Escuadrón / Ancla** en la ficha y barra superior con la vida y el estado de los escuadrones azules a la izquierda y rojos a la derecha).
 
 ### 11.1 Escuadrones (`squadId`)
 
@@ -391,13 +391,13 @@ En **Escuadrones → Guardar escuadrones** configuras por escuadrón:
 
 1. Calcula `readyPct` = habilidades clave listas / habilidades clave disponibles del escuadrón y `groupedPct` = % de unidades vivas a ≤ `rallyRadius` del líder.
 2. En **Cargando** (`engage`): si `readyPct < retreatBelowPct`, pasa todo el escuadrón a **Reagrupando** (`regroup`).
-3. En **Reagrupando**: todas las unidades Auto del escuadrón se mueven juntas hacia un punto alejado del enemigo alrededor del centro del escuadrón, **sin lanzar habilidades** (sí pueden esquivar telegraphs y beber poción); esperan. Vuelve a **Cargando** si `readyPct >= engageAbovePct` **y** `groupedPct >= regroupPct`, o si se agota `maxRetreatSec`.
+3. En **Reagrupando**: todas las unidades Auto del escuadrón se mueven juntas hacia un **punto fijo de reagrupamiento** calculado una sola vez al iniciar el repliegue (entre 1,5 y 3,5 m detrás del centro, en dirección opuesta al enemigo) y **sin lanzar habilidades** (sí pueden esquivar telegraphs y beber poción); al llegar se quedan en `hold` esperando. Así no retroceden indefinidamente y la vuelta a cargar cuesta poco. Vuelve a **Cargando** si `readyPct >= engageAbovePct` **y** `groupedPct >= regroupPct`, o si se agota `maxRetreatSec`.
 4. Cada transición registra log, evento de timeline **🛡** (`kind: 'squad'`) y se refleja en el HUD; al ser estado del mundo determinista funciona igual en tiempo real, turnos, replays, online y comparador A/B.
 
 ### 11.4 Cómo usarlo en la interfaz
 
 - **Sala:** cada tarjeta de ranura añade los selectores **Escuadrón** y **Ancla** (con unidad seguida, punto X/Y y radio si aplica). El botón **Escuadrones** de la cabecera del equipo abre el editor de nombres, umbrales, radio, tiempo y habilidades clave. Todo se guarda con el equipo, la biblioteca local, los replays y la sala online.
-- **Batalla:** arriba a la derecha verás el **HUD de escuadrones** con estado (`Cargando` / `Reagrupando`), vivos, líder, `% listas` y `% agrupados`, además de una barra con los umbrales de retirada/carga. En el campo se dibuja el círculo de reagrupamiento del líder. En la ficha de la unidad seleccionada tienes **Escuadrón** y **Ancla** en caliente; el roster muestra `E2` para escuadrones distintos de 1.
+- **Batalla:** en la **barra superior** verás a la **izquierda los escuadrones azules y a la derecha los rojos**, todos a la vez, con su **barra de vida**, vivos, `%` de vida, estado (`Cargando` / `Reagrupando`), `% listas` y `% agrupados` (el tooltip muestra nombre completo, líder y umbrales). En el campo se dibuja el círculo de reagrupamiento del líder. En la ficha de la unidad seleccionada tienes **Escuadrón** y **Ancla** en caliente; el roster muestra `E2` para escuadrones distintos de 1.
 - **Guía interactiva:** desde la portada pulsa **Batalla de ejemplo → Ejemplo de kiteo** (tiempo real o por turnos). Es un 20v20 con dos escuadrones por bando (Alfa en ranuras 1–10, Bravo en 11–20): el tanque de cada bloque es el ancla de su escuadrón, todos los demás lo siguen a ≤7 m y el ciclo de kiteo se activa con Q/W/E. La guía te pide seleccionar una unidad, mirar el HUD, observar una retirada y la vuelta a cargar, y probar a cambiar Ancla/Escuadrón/Control en caliente (`G` alterna Auto/Manual).
 
 ### 11.5 Reglas de ejemplo con cooldowns y ancla

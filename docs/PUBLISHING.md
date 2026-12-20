@@ -4,7 +4,7 @@ Esta guía cubre el flujo completo para versionar el proyecto, publicarlo en Git
 
 ## 1. Estado del repositorio
 
-El repositorio está inicializado en local con la rama `main`, el commit inicial y los tags `v0.1.0` (primera release), `v0.2.0` (gráficos/cámara/resumen), `v0.3.0` (Sprint A), `v0.4.0` (Sprint B), `v0.5.0` (Sprint C), `v0.5.1` (corrección de plantillas en la sala), `v0.6.0` (Sprint D: autopiloto táctico) y `v0.6.1` (actualización de documentación y ejemplos) y `v0.7.0` (release actual: Sprint E, escuadrones/anclas/kiteo por cooldowns y batalla de ejemplo 20v20):
+El repositorio está inicializado en local con la rama `main`, el commit inicial y los tags `v0.1.0` (primera release), `v0.2.0` (gráficos/cámara/resumen), `v0.3.0` (Sprint A), `v0.4.0` (Sprint B), `v0.5.0` (Sprint C), `v0.5.1` (corrección de plantillas en la sala), `v0.6.0` (Sprint D: autopiloto táctico) y `v0.6.1` (actualización de documentación y ejemplos), `v0.7.0` (Sprint E: escuadrones/anclas/kiteo por cooldowns y batalla de ejemplo 20v20) y `v0.7.1` (release actual: vida de escuadrones azul/rojo en la barra superior y repliegue de kiteo más corto):
 
 ```bash
 git status
@@ -34,7 +34,7 @@ gh repo create albion-zvz-rts --private --source=. --remote=origin --push
 gh repo create albion-zvz-rts --public --source=. --remote=origin --push
 
 # Subir también el tag de la release actual:
-git push origin v0.7.0
+git push origin v0.7.1
 ```
 
 También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin README ni licencia) y después:
@@ -42,7 +42,7 @@ También se puede hacer desde la web de GitHub: crea un repositorio vacío (sin 
 ```bash
 git remote add origin git@github.com:<usuario>/albion-zvz-rts.git
 git push -u origin main
-git push origin v0.7.0
+git push origin v0.7.1
 ```
 
 > Si al crear el repositorio desde la web marcas «Add a README» o licencia, tendrás que integrar esos commits antes de hacer push (`git pull --rebase origin main`).

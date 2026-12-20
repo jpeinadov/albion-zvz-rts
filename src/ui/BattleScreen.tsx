@@ -7,7 +7,7 @@ import { BossAIController } from '../engine/bossai';
 import { baseEnergyCost, getSpell, previewSpell, targetKind, targetingInfo } from '../engine/spellmath';
 import { builtinBehaviorProfiles, cloneBehaviorProfile } from '../engine/behavior';
 import { ANCHOR_KIND_LABELS, defaultAnchor, resolveAnchor, sanitizeAnchor, SQUAD_IDS } from '../engine/squad';
-import type { AbilityKey, BehaviorAnchor, BehaviorMode, BehaviorProfile, Command, GameRhythm, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
+import type { AbilityKey, BehaviorAnchor, BehaviorMode, BehaviorProfile, Command, GameRhythm, SquadStatus, Stance, TargetPriority, TeamId, UnitState } from '../engine/types';
 import { World } from '../engine/world';
 import { clampTurnOrders, planTurnCommand, turnMoveRange } from '../engine/turnPlanning';
 import type { TurnSyncState } from '../net/client';
@@ -652,8 +652,8 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   const reengagedSeen = regroupIndex >= 0 && localSquadEvents.slice(regroupIndex + 1).some((e) => e.text.includes('vuelve a cargar'));
   const squadGuideSteps = [
     { key: 'select', label: 'Selecciona una unidad de un escuadrón', hint: 'Clic izquierdo sobre una unidad azul: en la ficha inferior verás su Escuadrón, Ancla y Control.', done: tutorialFlags.select },
-    { key: 'observe', label: 'Mira el HUD de escuadrones', hint: 'Arriba a la derecha verás Alfa y Bravo con su % de habilidades listas, agrupamiento y estado Cargando / Reagrupando.', done: world.time >= 2 },
-    { key: 'regroup', label: 'Observa una retirada coordinada', hint: 'Cuando las habilidades clave (Q/W/E) del escuadrón bajan del umbral, todas sus unidades se retiran juntas al centro y esperan sin lanzar habilidades.', done: regroupIndex >= 0 },
+    { key: 'observe', label: 'Mira la vida de los escuadrones en la barra superior', hint: 'A la izquierda verás los escuadrones azules y a la derecha los rojos, con su vida, vivos, % de habilidades listas y estado Cargando / Reagrupando.', done: world.time >= 2 },
+    { key: 'regroup', label: 'Observa una retirada coordinada', hint: 'Cuando las habilidades clave (Q/W/E) del escuadrón bajan del umbral, todas sus unidades dan unos pasos atrás juntas y esperan sin lanzar habilidades.', done: regroupIndex >= 0 },
     { key: 'engage', label: 'Vuelve la carga en grupo', hint: 'Cuando las habilidades están listas y el escuadrón está agrupado dentro del radio del líder, todo el escuadrón vuelve a cargar a la vez.', done: reengagedSeen },
     { key: 'change', label: 'Prueba Ancla, Escuadrón o Control en caliente', hint: 'Con una unidad seleccionada cambia Escuadrón o Ancla en la ficha inferior, o pulsa G para alternar Auto/Manual.', done: tutorialFlags.change },
   ];
@@ -662,7 +662,8 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
   }));
   const tutorialDoneCount = guideSteps.filter((s) => s.done).length;
   const nextTutorialIndex = guideSteps.findIndex((s) => !s.done);
-  const localSquads = world.squadStatuses(localTeam).filter((s) => s.total > 0);
+  const blueSquads = world.squadStatuses(0).filter((s) => s.total > 0);
+  const redSquads = world.squadStatuses(1).filter((s) => s.total > 0);
 
   return (
     <div className="battle-screen">
@@ -675,12 +676,12 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
           </div>
         </div>
         <div className="bt-score">
-          <TeamBar team="blue" label="Azul" alive={teamStats[0].alive} total={rosterA.length} hp={teamStats[0].hp} maxHp={teamStats[0].maxHp} myTeam={localTeam === 0} />
+          <TeamBar team="blue" label="Azul" alive={teamStats[0].alive} total={rosterA.length} hp={teamStats[0].hp} maxHp={teamStats[0].maxHp} myTeam={localTeam === 0} squads={blueSquads} />
           <div className="bt-timer">
             <div className="timer">{fmtTime(world.time)}</div>
             <div className="muted small">de {fmtTime(world.maxDuration)}</div>
           </div>
-          <TeamBar team="red" label="Rojo" alive={teamStats[1].alive} total={rosterB.length} hp={teamStats[1].hp} maxHp={teamStats[1].maxHp} myTeam={localTeam === 1} />
+          <TeamBar team="red" label="Rojo" alive={teamStats[1].alive} total={rosterB.length} hp={teamStats[1].hp} maxHp={teamStats[1].maxHp} myTeam={localTeam === 1} squads={redSquads} />
         </div>
         <div className="bt-controls">
           <button type="button" className={'btn tiny ghost side-toggle' + (sideOpen ? ' active' : '')} onClick={() => setSideOpen((v) => !v)} title={sideOpen ? 'Ocultar el panel lateral de resumen de batalla' : 'Mostrar el panel lateral de resumen de batalla'} aria-pressed={sideOpen} aria-label={sideOpen ? 'Ocultar panel lateral' : 'Mostrar panel lateral'}>
@@ -791,37 +792,6 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
             <div className="turn-banner">El rival ya ha enviado sus órdenes de este turno. Cuando pulses <strong>Finalizar turno</strong> se resolverá la ronda.</div>
           )}
           {hoveredUnit && hoveredUnit.alive && !aim && !result && <UnitHoverCard unit={hoveredUnit} world={world} />}
-          {localSquads.length > 0 && !result && (
-            <div className="squad-hud" role="status" aria-label="Estado de los escuadrones">
-              {localSquads.map((sq) => {
-                const reg = sq.state === 'regroup';
-                return (
-                  <div key={sq.id} className={'squad-card ' + (reg ? 'regroup' : 'engage') + (sq.enabled ? '' : ' disabled')}>
-                    <div className="squad-card-head">
-                      <strong>{sq.name}</strong>
-                      <span className={'squad-state ' + (reg ? 'regroup' : 'engage')}>{reg ? 'Reagrupando' : 'Cargando'}</span>
-                    </div>
-                    <div className="squad-card-meta">
-                      <span>{sq.alive}/{sq.total} vivos</span>
-                      {sq.leaderId && <span>líder {sq.leaderId}</span>}
-                      {sq.enabled && <span>{Math.round(sq.readyPct)} % listas</span>}
-                      {sq.enabled && <span>{Math.round(sq.groupedPct)} % agrupados</span>}
-                    </div>
-                    {sq.enabled && (
-                      <div className="squad-card-bars">
-                        <div className="squad-bar" title={'Habilidades clave listas: ' + Math.round(sq.readyPct) + ' % (retirar < ' + sq.retreatBelowPct + ' %, cargar ≥ ' + sq.engageAbovePct + ' %)'}>
-                          <span className="squad-bar-ready" style={{ width: Math.max(0, Math.min(100, sq.readyPct)) + '%' }} />
-                          <span className="squad-bar-retreat" style={{ left: sq.retreatBelowPct + '%' }} />
-                          <span className="squad-bar-engage" style={{ left: sq.engageAbovePct + '%' }} />
-                        </div>
-                        <small>{reg ? 'Retirada hasta ' + sq.engageAbovePct + ' % listas y ' + sq.rallyRadius + ' m del líder' : 'Listas < ' + sq.retreatBelowPct + ' % → reagrupar'}</small>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
           {guidedExample && !tutorialHidden && (
             <div className="tutorial-panel">
               <div className="tutorial-head">
@@ -1342,7 +1312,14 @@ function UnitHoverCard({ unit, world }: { unit: UnitState; world: World }) {
   );
 }
 
-function TeamBar({ team, label, alive, total, hp, maxHp, myTeam }: { team: 'blue' | 'red'; label: string; alive: number; total: number; hp: number; maxHp: number; myTeam: boolean }) {
+function squadShortName(name: string): string {
+  const trimmed = name.replace(/^Escuadrón\s+/i, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (!trimmed) return name;
+  if (/^\d+$/.test(trimmed)) return 'Escuadrón ' + trimmed;
+  return trimmed;
+}
+
+function TeamBar({ team, label, alive, total, hp, maxHp, myTeam, squads }: { team: 'blue' | 'red'; label: string; alive: number; total: number; hp: number; maxHp: number; myTeam: boolean; squads: SquadStatus[] }) {
   return (
     <div className={'team-bar ' + team + (myTeam ? ' mine' : '')}>
       <div className="team-bar-info">
@@ -1350,6 +1327,34 @@ function TeamBar({ team, label, alive, total, hp, maxHp, myTeam }: { team: 'blue
         <strong>{alive} <small>/ {total}</small></strong>
       </div>
       <div className="bar team"><div style={{ width: Math.max(0, Math.min(100, maxHp > 0 ? (hp / maxHp) * 100 : 0)) + '%' }} /></div>
+      {squads.length > 0 && (
+        <div className="team-bar-squads" aria-label={'Escuadrones ' + label}>
+          {squads.map((sq) => {
+            const reg = sq.state === 'regroup';
+            const short = squadShortName(sq.name);
+            const tip = sq.name + ' · ' + sq.alive + '/' + sq.total + ' vivos · vida ' + Math.round(sq.hpPct) + ' %'
+              + (sq.leaderId ? ' · líder ' + sq.leaderId : '')
+              + (sq.enabled ? ' · ' + (reg ? 'Reagrupando' : 'Cargando') + ' · ' + Math.round(sq.readyPct) + ' % habilidades listas · ' + Math.round(sq.groupedPct) + ' % agrupados (retirar < ' + sq.retreatBelowPct + ' %, cargar ≥ ' + sq.engageAbovePct + ' %)' : ' · ciclo de kiteo desactivado');
+            return (
+              <div key={sq.id} className={'team-squad ' + (reg ? 'regroup' : 'engage') + (sq.enabled ? '' : ' disabled')} data-squad-id={sq.id} title={tip}>
+                <div className="team-squad-head">
+                  <span className="team-squad-name">{short}</span>
+                  <span className="team-squad-meta">{sq.alive}/{sq.total} · {Math.round(sq.hpPct)} %</span>
+                </div>
+                <div className="bar squad" aria-label={'Vida de ' + sq.name + ': ' + Math.round(sq.hpPct) + ' %'}>
+                  <div style={{ width: Math.max(0, Math.min(100, sq.hpPct)) + '%' }} />
+                </div>
+                {sq.enabled && (
+                  <div className="team-squad-foot">
+                    <span className={'squad-state ' + (reg ? 'regroup' : 'engage')}>{reg ? 'Reagrupando' : 'Cargando'}</span>
+                    <span>{Math.round(sq.readyPct)} % listas · {Math.round(sq.groupedPct)} % agrup.</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

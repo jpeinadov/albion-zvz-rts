@@ -3,6 +3,18 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.7.1] — 2026-12-20
+
+Ajustes de HUD de escuadrones y del repliegue en kiteo.
+
+### Mejorado
+- **Vida de escuadrones azul/rojo simultánea en la barra superior**: cada equipo muestra ahora sus escuadrones bajo la barra de vida del equipo, con los **azules a la izquierda** y los **rojos a la derecha** visibles al mismo tiempo. Cada escuadrón incluye barra de vida propia (`hpPct` en `SquadStatus`), vivos/total, `%` de vida, estado `Cargando`/`Reagrupando`, `%` de habilidades listas, `%` agrupados y tooltip con nombre completo, líder y umbrales. Se eliminó el panel superpuesto que solo mostraba los escuadrones locales.
+- **Repliegue de kiteo más corto y estable**: al entrar en `Regroup`, `World.updateSquadTactics()` fija una sola vez un punto de reagrupamiento (`getSquadRallyPoint`) entre 1,5 y 3,5 m detrás del centro del escuadrón y en dirección opuesta al enemigo. Todas las unidades Auto se mueven a ese punto fijo y quedan en `hold` esperando cooldowns, en lugar de perseguir un punto móvil que las hacía retroceder durante todo el reagrupamiento; al volver a cargar les cuesta mucho menos avanzar. Si no hay punto fijo, el repliegue de respaldo también usa un paso corto.
+- Tests de escuadrones ampliados con `hpPct`, punto de reagrupamiento fijo y límite de desplazamiento del centro durante el reagrupamiento; `e2e:features` comprueba que la barra azul queda a la izquierda, la roja a la derecha, las 4 barras de vida y el estado `Reagrupando` en la barra superior.
+
+### Documentación
+- `docs/AUTOPILOT.md`, `docs/MANUAL.md`, manual in-app, `README.md` y `docs/DEVELOPMENT.md` actualizados con la nueva barra de escuadrones y el repliegue corto a punto fijo.
+
 ## [0.7.0] — 2026-12-20
 
 Sprint E: escuadrones, anclas «mantenerse cerca de X» y ciclo de kiteo por cooldowns, con batalla de ejemplo 20v20 guiada.

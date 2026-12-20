@@ -61,6 +61,8 @@ export interface SquadStatus {
   name: string;
   enabled: boolean;
   state: SquadTacticState;
+  /** Vida restante del escuadrón (% sobre la vida máxima de todas sus unidades). */
+  hpPct: number;
   readyPct: number;
   groupedPct: number;
   alive: number;
