@@ -229,6 +229,13 @@ export interface DerivedStats {
   bonusDefensePvP: number;
   bonusDamagePvP: number;
   bonusCcDurationPvP: number;
+  /** Bonos contra monstruos/jefes (PvE). */
+  bonusDefensePvE: number;
+  bonusDamagePvE: number;
+  bonusCcDurationPvE: number;
+  /** Resistencia a CC adicional contra jugadores/monstruos (multiplicador x/(1+x) como la defensa). */
+  bonusCcResistancePvP: number;
+  bonusCcResistancePvE: number;
   ccResistanceFromPassives: number;
   focusFirePenetration: number;
   clothPenetration: number;
@@ -252,7 +259,10 @@ export type StatusKind =
   | 'spellimmunity'
   | 'stealth'
   | 'charges'
-  | 'untargetable';
+  | 'untargetable'
+  | 'invisibility'
+  | 'cannotheal'
+  | 'dummy';
 
 export type CcType = 'stun' | 'root' | 'silence' | 'slow' | 'forcedmovement' | 'knockback' | 'pull' | 'cannotattack' | 'transformed';
 
@@ -309,7 +319,17 @@ export interface ActiveStatus {
   shield?: { initial: number; remaining: number };
   /** Reflect / heal on hit */
   reflect?: { percent: number; dtype: 'physical' | 'magic' | 'true'; sourcePower?: number };
-  healOnHit?: { percent: number; dtype: 'physical' | 'magic' | 'true'; maxHealPercent: number; accumulatedHeal: number; lastReset: number };
+  healOnHit?: { percent: number; dtype: 'physical' | 'magic' | 'true'; maxHealPercent: number; accumulatedHeal: number; lastReset: number; interval?: number; chance?: number; skipModifiers?: boolean };
+  /** Efectos que se rompen al recibir daño, atacar o lanzar un hechizo. */
+  breakOnDamage?: boolean;
+  breakOnAttack?: boolean;
+  breakOnCast?: boolean;
+  /** Nombre de efecto del cliente (p. ej. SHIELD, CCIMMUNITY) para removeeffectoneventactive. */
+  effectName?: string;
+  /** Efectos que se eliminan al romperse antes de tiempo este estado (p. ej. escudo Protección arcana). */
+  breakRemovesEffects?: string[];
+  /** Alcance de la invisibilidad (everyone/players/mobs). */
+  invisibilityTo?: string;
   /** Condiciones IfSpellActive (cargas) */
   chargeSpell?: string;
   /** Inmunidades */
@@ -366,6 +386,16 @@ export interface CastingState {
   dir?: Vec2;
   /** Posición de la unidad al iniciar el casteo/canalización: si se desplaza, se interrumpe. */
   startPos?: Vec2;
+  /** El hechizo permite lanzarse aunque el lanzador esté aturdido o silenciado. */
+  castWhileStunned?: boolean;
+  castWhileSilenced?: boolean;
+  /** La canalización permite desplazarse mientras se mantiene (channelingspell.allowmovement). */
+  allowMovement?: boolean;
+  /** Efecto final de la canalización (channelingspell.endeffect) y su objetivo. */
+  channelEndSpellId?: string;
+  channelEndTargetMode?: string;
+  cancelPreventsEnd?: boolean;
+  interruptPreventsEnd?: boolean;
   /** Canalización */
   channel?: {
     spellId: string;
@@ -384,6 +414,25 @@ export interface CastingState {
   };
   /** Efectos que deben resolverse al terminar la canalización */
   channelingSpellNode?: any;
+}
+
+/** Seguimiento de hechizos que se lanzan tras recorrer cierta distancia (`castspellafterdistancemoved`). */
+export interface MovingSpellState {
+  spellId: string;
+  source: SpellSource;
+  /** Unidad a la que pertenece el hechizo desencadenado (normalmente el lanzador original). */
+  casterId: string;
+  /** Unidad cuyo desplazamiento se mide (incluso si es un enemigo, p. ej. Combustión). */
+  ownerId: string;
+  rootSpellId: string;
+  rootName: string;
+  abilityKey?: AbilityKey;
+  remaining: number;
+  threshold: number;
+  fallback: number;
+  lastPos: Vec2;
+  moved: number;
+  sinceLast: number;
 }
 
 /** Escucha de evento activo registrada por un hechizo (`applyeffectoneventactive`). */
@@ -519,6 +568,10 @@ export interface UnitState {
   behaviorProfileName: string;
   /** Instantánea del perfil activo (reglas incluidas) usada por el autopiloto. */
   behaviorProfile?: BehaviorProfile;
+  /** Objetivos guardados por combos/secuencias (storetargets: imagen posterior, obelisco, escudo divino…). */
+  storedTargets?: Record<string, { pos: Vec2; unitId?: string; expiresAt: number }>;
+  /** Seguimientos de castspellafterdistancemoved activos sobre esta unidad (rastros, Combustión, Imagen posterior). */
+  movingSpells?: MovingSpellState[];
   /** Escuadrón actual (1..4); los escuadrones tienen centro, líder y ciclo de kiteo propios. */
   squadId: string;
   /** Anclaje actual «mantenerse cerca de X». */

@@ -512,12 +512,9 @@ while (queue.length) {
 }
 
 // ─────────────────────────── evaluación de soporte ───────────────────────────
-// Heurística basada en claves realmente ejecutadas por el intérprete (src/engine/spells.ts).
+// Heurística basada en claves realmente ejecutadas por el intérprete (src/engine/world.ts).
 const ADAPTED_KEYS = new Set([
-  'channelingspell',
-  'storetargets', 'castspellaftermoving', 'castspellafterdistancemoved', 'chainspell',
-  'applyrandomspell', 'aura', 'interruptcast', 'removeeffectoneventactive',
-  'setcrowdcontroldiminishingreturns', 'cannotreceivehealing', 'healonhitpassive', 'invisibility',
+  'castspellaftermoving', 'applyrandomspell', 'aura', 'invisibility',
 ]);
 const LIMITED_KEYS = new Set([
   'spawnmob', 'revivefrombleedout',
@@ -529,7 +526,8 @@ const MECHANIC_KEYS = new Set([
   'applyeffectoneventpassive', 'applyeffectoneventactive', 'channelingspell', 'pulsingspell',
   'spelleffectarea', 'stun', 'root', 'silence', 'forcedmovement', 'knockback', 'pull', 'cannotattack',
   'dash', 'teleport', 'invincibility', 'cceffectimmunity', 'spellimmunity', 'reflectdamageactive',
-  'healonhit', 'healonhitpassive', 'resetcooldowns', 'removeactivespell', 'removeactiveeffects',
+  'healonhit', 'healonhitpassive', 'cannotreceivehealing', 'chainspell', 'storetargets', 'resetcooldowns', 'removeactivespell', 'removeactiveeffects',
+  'castspellafterdistancemoved', 'removeeffectoneventactive', 'setcrowdcontroldiminishingreturns',
   'interruptcast', 'multispell', 'link', 'resurrect', 'drag', 'levitate', 'transformation', 'endtransformation',
   'nothittablebyothers', 'notselectable', 'healonhitpassive',
 ]);

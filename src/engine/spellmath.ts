@@ -24,6 +24,8 @@ export function targetKind(sp: RawSpell): TargetKind {
   if (t === 'allunmounted' || t === 'all' || t === 'allplayers' || t === 'other') return 'any';
   if (t === 'enemy' || t.startsWith('enemy')) return 'enemy';
   if (t.startsWith('friend')) return 'ally';
+  // Objetivos guardados por storetargets: se resuelven en castAbility con el objetivo almacenado.
+  if (t === 'storedtarget') return 'ground';
   if (t === 'self' || t === 'caster') return 'self';
   return 'self';
 }
@@ -93,13 +95,15 @@ export function targetingInfo(sp: RawSpell | undefined): TargetingInfo | null {
           : kind === 'corpse' ? 'Aliado derribado'
             : 'Propia';
   const shortTargetEs = kind === 'ground' ? 'SUELO' : kind === 'enemy' ? 'OBJETIVO' : kind === 'ally' ? 'ALIADO' : kind === 'any' ? 'CUALQUIERA' : kind === 'corpse' ? 'DERRIBADO' : 'PROPIA';
+  const channelNode = sp.channelingspell as any;
+  const channelAllowsMove = hasChannel && (channelNode?.allowmovement === 'true' || channelNode?.allowmovement === true);
   return {
     kind,
     deliverance: isGround ? 'ground' : isSelf ? 'self' : 'unit',
     isGround, isUnitTarget, isSelf,
     areaRadius, shape, shapePosition,
     castTime, hasCastTime: castTime > 0.01, hasChannel, channel,
-    interruptedByMovement: castTime > 0.01 || hasChannel,
+    interruptedByMovement: castTime > 0.01 || (hasChannel && !channelAllowsMove),
     shortTargetEs, targetDescriptionEs, actionLabelEs,
   };
 }

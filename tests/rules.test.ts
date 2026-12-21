@@ -114,6 +114,9 @@ describe('World combat rules', () => {
     const w = makeWorld();
     const caster = w.units[0];
     const target = w.units[5];
+    // Esta prueba aísla la fórmula de CC: se desactiva la pasiva de capa Fort Sterling
+    // (que limpia el CC al recibirlo y se prueba aparte).
+    target.passives = [];
     const firstOk = w.applyCC(caster, target, 'stun', 2, 'TEST_STUN', 'Prueba', 'crowdcontrol');
     expect(firstOk).toBe(true);
     const first = target.statuses.find((s) => s.kind === 'cc' && s.ccType === 'stun')!;

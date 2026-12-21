@@ -17,7 +17,7 @@ import {
   areaShape, baseCooldown, baseEnergyCost, castTimeOf, channelTiming, getSpell, indicationRadius, maxTargetsOf, minRangeOf,
   primaryDeliveryRadius, rangeOf, targetKind, type Shape, type TargetKind,
 } from './spellmath';
-import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, SquadConfig, SquadStatus, SquadTacticState, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitBehaviorConfig, UnitState, Vec2 } from './types';
+import type { AbilityRuntime, AbilityStatTotals, BattleSummaryRow, Build, AbilityKey, ActiveStatus, BossSpawnSpec, CombatLogEntry, Command, DerivedStats, EffectVisual, EquippedAbility, EventListenerState, GameMode, HeatmapData, MatchResult, MovingSpellState, ObjectiveKind, ObjectiveZoneState, OrderType, ProjectileVisual, QueuedOrder, RelicState, SfxCue, SfxKind, SoulLinkState, SpellSource, SquadConfig, SquadStatus, SquadTacticState, Stance, StatusKind, TargetPriority, TeamId, TelegraphZone, TimelineEvent, TimelineSample, TimelineTeamSample, UnitBehaviorConfig, UnitState, Vec2 } from './types';
 import { findPath, segmentClear } from './navigation';
 import type { RawSpell } from '../data/types';
 import { dataset } from '../data';
@@ -83,6 +83,8 @@ interface ExecCtx {
   depth: number;
   abilityKey?: AbilityKey;
   ignoreCooldown?: boolean;
+  /** Posición del lanzador al inicio del lanzamiento (antes de dash/teleport). */
+  originPos?: Vec2;
 }
 
 interface ApplyOptesium {
@@ -145,6 +147,7 @@ export class World {
   private built = new Map<string, BuiltLoadout>();
   private eliminated = [false, false];
   private eventDepth = 0;
+  private passiveDepth = 0;
   private listenerUid = 1;
   /** Número de pulso (1-based) durante la ejecución de un tick de canalización. */
   private channelTick = 0;
@@ -305,6 +308,7 @@ export class World {
       stance: 'defensive', targetPriority: 'nearest',
       behaviorMode: behavior.mode, behaviorProfileId: behavior.profileId,
       behaviorProfileName: behavior.profile.name, behaviorProfile: cloneBehaviorProfile(behavior.profile),
+      storedTargets: {},
       squadId: sanitizeSquadId(behaviorConfig?.squadId),
       anchor: sanitizeAnchor(behaviorConfig?.anchor, defaultAnchor()),
       attackTargetId: null, pendingTarget: null, autoAttackCooldown: 0, abilities: abilities as any,
@@ -318,9 +322,9 @@ export class World {
     return id ? this.unitById.get(id) : undefined;
   }
 
-  /** Una unidad es objetivo válido si está viva y no es indetectable/intocable (p. ej. Furia del Cielo). */
+  /** Una unidad es objetivo válido si está viva y no es indetectable/intocable (p. ej. Furia del Cielo o invisible). */
   isTargetable(unit: UnitState | undefined): unit is UnitState {
-    return !!unit && unit.alive && !this.hasStatus(unit, (s) => s.kind === 'untargetable');
+    return !!unit && unit.alive && !this.hasStatus(unit, (s) => s.kind === 'untargetable' || s.kind === 'invisibility');
   }
 
   enemiesOf(unit: UnitState): UnitState[] {
@@ -408,7 +412,7 @@ export class World {
   }
 
   getAttackRange(unit: UnitState): number {
-    return Math.max(0.5, unit.stats.attackRange + this.statSum(unit, 'attackrangebonus'));
+    return Math.max(0.5, unit.stats.attackRange * Math.max(0.1, 1 + this.statSum(unit, 'attackrangebonus')));
   }
 
   getMoveSpeed(unit: UnitState): number {
@@ -429,13 +433,22 @@ export class World {
     return clampNum(unit.stats.energyCostReduction + this.statSum(unit, 'energycostreduction'), 0, 0.9);
   }
 
-  getBonusDefense(unit: UnitState): number {
-    const raw = unit.stats.bonusDefensePvP + this.statSum(unit, 'bonusdefensevsplayers');
+  getBonusDefense(unit: UnitState, vsMob = false): number {
+    const raw = vsMob
+      ? unit.stats.bonusDefensePvE + this.statSum(unit, 'bonusdefensevsmobs')
+      : unit.stats.bonusDefensePvP + this.statSum(unit, 'bonusdefensevsplayers');
     return raw > -0.95 ? raw / (1 + Math.abs(raw)) : 0;
   }
 
+  getBonusDamage(unit: UnitState, vsMob = false): number {
+    const raw = vsMob
+      ? unit.stats.bonusDamagePvE + this.statSum(unit, 'bonusdamagevsmobs')
+      : unit.stats.bonusDamagePvP + this.statSum(unit, 'bonusdamagevsplayers');
+    return Math.max(-0.8, raw);
+  }
+
   getBonusDamagePvP(unit: UnitState): number {
-    return Math.max(-0.8, unit.stats.bonusDamagePvP + this.statSum(unit, 'bonusdamagevsplayers'));
+    return this.getBonusDamage(unit, false);
   }
 
   hasStatus(unit: UnitState, pred: (s: ActiveStatus) => boolean): boolean {
@@ -470,6 +483,32 @@ export class World {
     return unit.alive && !this.isStunned(unit) && !this.isSilenced(unit);
   }
 
+  /** Respeta los flags del cliente `castablewhenstunned` / `castablewhensilenced`. */
+  private spellFlag(sp: RawSpell | undefined, flag: 'castablewhenstunned' | 'castablewhensilenced'): boolean {
+    return !!sp && (sp[flag] === 'true' || sp[flag] === true);
+  }
+
+  canCastSpellNow(unit: UnitState, sp: RawSpell | undefined): boolean {
+    if (!unit.alive) return false;
+    if (this.isStunned(unit) && !this.spellFlag(sp, 'castablewhenstunned')) return false;
+    if (this.isSilenced(unit) && !this.spellFlag(sp, 'castablewhensilenced')) return false;
+    return true;
+  }
+
+  /** Elimina estados que se rompen con una acción (invisibilidad al atacar/lanzar). */
+  private breakStatusesOnAction(unit: UnitState, flag: 'breakOnAttack' | 'breakOnCast'): void {
+    const broken = unit.statuses.filter((s) => s[flag]);
+    if (!broken.length) return;
+    unit.statuses = unit.statuses.filter((s) => !broken.includes(s));
+    for (const s of broken) this.notifySpellRemoved(unit, s.spellId, true);
+  }
+
+  /** Energía efectiva por segundo incluyendo `energyregenerationbonus` de buffs activos. */
+  getEnergyRegen(unit: UnitState): number {
+    const pct = this.statSum(unit, 'energyregenerationbonus');
+    return Math.max(0, unit.stats.energyRegen * Math.max(0, 1 + pct));
+  }
+
   canMoveNow(unit: UnitState): boolean {
     return unit.alive && !this.isStunned(unit) && !this.isRooted(unit);
   }
@@ -479,7 +518,7 @@ export class World {
       s.kind === data.kind && s.spellId === data.spellId && s.sourceUnitId === caster.id &&
       s.statType === data.statType && s.ccType === data.ccType,
     );
-    if (existing && (data.kind === 'stat' || data.kind === 'cc' || data.kind === 'ccimmunity' || data.kind === 'spellimmunity')) {
+    if (existing && (data.kind === 'stat' || data.kind === 'cc' || data.kind === 'ccimmunity' || data.kind === 'spellimmunity' || data.kind === 'dummy')) {
       existing.remaining = Math.max(existing.remaining, data.duration);
       existing.duration = Math.max(existing.duration, data.duration);
       existing.value = data.value ?? existing.value;
@@ -496,7 +535,10 @@ export class World {
     return st;
   }
 
-  applyCC(caster: UnitState, target: UnitState, ccType: ActiveStatus['ccType'], duration: number, spellId: string, spellName: string, category: string, opts: { value?: number; ignoreResist?: boolean } = {}): boolean {
+  applyCC(caster: UnitState, target: UnitState, ccType: ActiveStatus['ccType'], duration: number, spellId: string, spellName: string, category: string, opts: {
+    value?: number; ignoreResist?: boolean; ignoreCCResistance?: boolean; ignoreBonusDuration?: boolean;
+    ignoreDR?: boolean; addDR?: boolean; breakOnDamage?: boolean; breakOnAttack?: boolean; breakOnCast?: boolean;
+  } = {}): boolean {
     if (!target.alive || !ccType) return false;
     if (this.isInvincible(target)) return false;
     if (ccType !== 'slow' && ccType !== 'cannotattack') {
@@ -504,32 +546,61 @@ export class World {
       if (immune) return false;
     }
     if (target.statuses.some((s) => s.kind === 'spellimmunity')) return false;
-    let finalDur = duration;
-    if (!opts.ignoreResist) {
+    let finalDur = Math.max(0, duration);
+    const skipResist = opts.ignoreResist || opts.ignoreCCResistance;
+    if (!skipResist) {
       finalDur *= 100 / (100 + this.getCCRes(target));
+      const ccResRaw = target.isBoss
+        ? target.stats.bonusCcResistancePvE + this.statSum(target, 'bonusccrvsmobs')
+        : target.stats.bonusCcResistancePvP + this.statSum(target, 'bonusccrvsplayers');
+      if (ccResRaw > 0) finalDur *= 1 / (1 + Math.min(10, ccResRaw));
+    }
+    let st: CCState | null = null;
+    let ccRule: { addPerSecond: number; decaySeconds: number } | null = null;
+    if (!opts.ignoreResist && !opts.ignoreDR) {
       const key = target.id + ':' + ccType;
-      const st = this.ccStates.get(key) ?? { reduction: 0, lastEnd: 0 };
-      const rule = rules.ccDiminishing.types[ccType] ?? { addPerSecond: 0.3, decaySeconds: 5 };
+      st = this.ccStates.get(key) ?? { reduction: 0, lastEnd: 0 };
+      ccRule = rules.ccDiminishing.types[ccType] ?? { addPerSecond: 0.3, decaySeconds: 5 };
       if (this.time > st.lastEnd) {
-        const decay = (rules.ccDiminishing.maxReduction / Math.max(0.1, rule.decaySeconds)) * (this.time - st.lastEnd);
+        const decay = (rules.ccDiminishing.maxReduction / Math.max(0.1, ccRule.decaySeconds)) * (this.time - st.lastEnd);
         st.reduction = Math.max(0, st.reduction - decay);
       }
       finalDur *= 1 - st.reduction;
-      const bonus = 1 + Math.max(-0.5, caster.stats.bonusCcDurationPvP + this.statSum(caster, 'bonusccdurationvsplayers'));
-      finalDur *= bonus;
-      finalDur = Math.max(0.05, finalDur);
-      st.reduction = Math.min(rules.ccDiminishing.maxReduction, st.reduction + finalDur * rule.addPerSecond);
+    }
+    if (!opts.ignoreResist && opts.ignoreBonusDuration !== true) {
+      const bonusRaw = target.isBoss
+        ? caster.stats.bonusCcDurationPvE + this.statSum(caster, 'bonusccdurationvsmobs')
+        : caster.stats.bonusCcDurationPvP + this.statSum(caster, 'bonusccdurationvsplayers');
+      finalDur *= 1 + Math.max(-0.5, bonusRaw);
+    }
+    if (!opts.ignoreResist) finalDur = Math.max(0.05, finalDur);
+    if (st && ccRule && opts.addDR !== false) {
+      st.reduction = Math.min(rules.ccDiminishing.maxReduction, st.reduction + finalDur * ccRule.addPerSecond);
       st.lastEnd = this.time + finalDur;
-      this.ccStates.set(key, st);
+      this.ccStates.set(target.id + ':' + ccType, st);
     }
     const dur = Math.max(0.05, finalDur);
     this.addStatus(target, caster, { itemId: '', slot: 'none', abilityPower: 100, itemPower: 1000, damageGrowth: 1, ccGrowth: 1 }, {
       kind: 'cc', spellId, spellName, category, duration: dur, ccType, value: opts.value ?? 0,
+      ...(opts.breakOnDamage ? { breakOnDamage: true } : {}),
+      ...(opts.breakOnAttack ? { breakOnAttack: true } : {}),
+      ...(opts.breakOnCast ? { breakOnCast: true } : {}),
     });
     target.statsTotals.ccAppliedSeconds += dur;
-    if (ccType === 'stun') this.triggerEventListeners(target, 'GotStunned', { targetUnit: caster, caster });
-    else if (ccType === 'root') this.triggerEventListeners(target, 'GotRooted', { targetUnit: caster, caster });
-    else if (ccType === 'slow') this.triggerEventListeners(target, 'GotSlowed', { targetUnit: caster, caster });
+    if (ccType === 'stun') {
+      this.triggerEventListeners(target, 'GotStunned', { targetUnit: caster, caster });
+      this.triggerEventPassives(target, 'GotStunned', caster);
+    } else if (ccType === 'root') {
+      this.triggerEventListeners(target, 'GotRooted', { targetUnit: caster, caster });
+      this.triggerEventPassives(target, 'GotRooted', caster);
+    } else if (ccType === 'silence') {
+      this.triggerEventPassives(target, 'GotSilenced', caster);
+    } else if (ccType === 'transformed') {
+      this.triggerEventPassives(target, 'GotTransformedByCC', caster);
+    } else if (ccType === 'slow') {
+      this.triggerEventListeners(target, 'GotSlowed', { targetUnit: caster, caster });
+      this.triggerEventPassives(target, 'GotSlowed', caster);
+    }
     return true;
   }
 
@@ -574,24 +645,25 @@ export class World {
     return rec;
   }
 
-  dealDamage(attacker: UnitState | null, target: UnitState, rawAmount: number, dtype: 'physical' | 'magic' | 'true', opts: { spellId?: string; spellName?: string; isAuto?: boolean; isDot?: boolean; isReflect?: boolean; ignoreResilience?: boolean; isLink?: boolean } = {}): number {
+  dealDamage(attacker: UnitState | null, target: UnitState, rawAmount: number, dtype: 'physical' | 'magic' | 'true', opts: { spellId?: string; spellName?: string; isAuto?: boolean; isDot?: boolean; isReflect?: boolean; ignoreResilience?: boolean; isLink?: boolean; ignoreBonus?: boolean } = {}): number {
     if (!target.alive || !Number.isFinite(rawAmount) || rawAmount <= 0) return 0;
     if (this.isInvincible(target)) return 0;
     if (!opts.isLink && attacker && attacker.id !== target.id && this.hasStatus(target, (s) => s.kind === 'untargetable')) return 0;
+    const vsMob = target.isBoss === true;
     let dmg = rawAmount;
     if (dtype === 'physical') dmg *= 100 / (100 + this.getArmor(target));
     else if (dtype === 'magic') dmg *= 100 / (100 + this.getMR(target));
-    if (attacker) {
+    if (attacker && !opts.ignoreBonus) {
       const bonusKey = opts.isAuto
         ? (dtype === 'magic' ? 'magicattackdamagebonus' : 'physicalattackdamagebonus')
         : (dtype === 'magic' ? 'magicspelldamagebonus' : 'physicalspelldamagebonus');
       const baseBonus = opts.isAuto
         ? (dtype === 'magic' ? attacker.stats.magicAttackBonus : attacker.stats.physicalAttackBonus)
         : (dtype === 'magic' ? attacker.stats.magicAbilityBonus : attacker.stats.physicalAbilityBonus);
-      const bonus = clampNum(baseBonus + this.statSum(attacker, bonusKey) + this.getBonusDamagePvP(attacker), -0.8, 3);
+      const bonus = clampNum(baseBonus + this.statSum(attacker, bonusKey) + this.getBonusDamage(attacker, vsMob), -0.8, 3);
       dmg *= Math.max(0.2, 1 + bonus);
     }
-    const def = this.getBonusDefense(target);
+    const def = this.getBonusDefense(target, vsMob);
     if (def > 0) dmg *= 1 - Math.min(0.9, def);
     if (attacker && attacker.id !== target.id && !opts.isReflect && !opts.ignoreResilience) {
       const res = this.resilienceFor(attacker, target);
@@ -620,6 +692,13 @@ export class World {
     const depleted = target.statuses.filter((s) => s.kind === 'shield' && s.shield && s.shield.remaining <= 0);
     if (depleted.length) {
       target.statuses = target.statuses.filter((s) => s.kind !== 'shield' || (s.shield && s.shield.remaining > 0));
+      const breakRemoves = new Set<string>();
+      for (const d of depleted) {
+        for (const name of d.breakRemovesEffects ?? []) breakRemoves.add(name);
+      }
+      if (breakRemoves.size) {
+        target.statuses = target.statuses.filter((s) => !(s.effectName && breakRemoves.has(s.effectName)));
+      }
       for (const d of depleted) this.notifySpellRemoved(target, d.spellId, false);
     }
     const hpLoss = Math.min(target.hp, remaining);
@@ -650,18 +729,44 @@ export class World {
       if (attacker) {
         this.triggerEventListeners(attacker, 'DoDirectDamage', { targetUnit: target });
         this.triggerEventListeners(attacker, 'DoDamage', { targetUnit: target });
+        this.triggerEventPassives(attacker, 'DoDirectDamage', target);
+        this.triggerEventPassives(attacker, 'DoDamage', target);
       }
       this.triggerEventListeners(target, 'ReceiveDirectDamage', { targetUnit: attacker ?? undefined, caster: attacker ?? undefined });
       this.triggerEventListeners(target, 'ReceiveDamage', { targetUnit: attacker ?? undefined, caster: attacker ?? undefined });
+      this.triggerEventPassives(target, 'ReceiveDirectDamage', attacker ?? undefined);
+      this.triggerEventPassives(target, 'ReceiveDamage', attacker ?? undefined);
       if (attacker && attacker.team !== target.team) {
         this.triggerEventListeners(target, 'ReceiveEnemyDamage', { targetUnit: attacker, caster: attacker });
+      }
+      // Efectos que se rompen al recibir daño (p. ej. sueño de K.O. o invisibilidad).
+      const broken = target.statuses.filter((s) => s.breakOnDamage && (s.kind === 'cc' || s.kind === 'invisibility'));
+      if (broken.length) {
+        target.statuses = target.statuses.filter((s) => !broken.includes(s));
+        for (const s of broken) {
+          this.notifySpellRemoved(target, s.spellId, true);
+          if (s.kind === 'cc') this.log(target.displayName + ' se despertó al recibir daño.', target.team, 'cc');
+        }
       }
     }
     if (attacker && attacker.alive && !opts.isReflect) {
       for (const h of attacker.statuses) {
         if (h.kind !== 'healonhit' || !h.healOnHit) continue;
-        const healRaw = dealt * h.healOnHit.percent;
-        if (healRaw > 0) this.healUnit(attacker, attacker, healRaw, { spellName: h.spellName, isAbility: false });
+        if (h.healOnHit.chance !== undefined && h.healOnHit.chance < 1 && !this.rng.chance(h.healOnHit.chance)) continue;
+        const interval = Math.max(0.1, h.healOnHit.interval ?? 1);
+        if (this.time - h.healOnHit.lastReset >= interval) {
+          h.healOnHit.lastReset = this.time;
+          h.healOnHit.accumulatedHeal = 0;
+        }
+        let healRaw = dealt * h.healOnHit.percent;
+        if (h.healOnHit.maxHealPercent > 0) {
+          const cap = Math.max(0, this.effectiveMaxHealth(attacker) * h.healOnHit.maxHealPercent - h.healOnHit.accumulatedHeal);
+          healRaw = Math.min(healRaw, cap);
+        }
+        if (healRaw > 0) {
+          h.healOnHit.accumulatedHeal += healRaw;
+          this.healUnit(attacker, attacker, healRaw, { spellName: h.spellName, isAbility: false, skipModifiers: h.healOnHit.skipModifiers });
+        }
       }
     }
     if (attacker && attacker.alive && !opts.isReflect) {
@@ -782,6 +887,7 @@ export class World {
     target.alive = false;
     target.hp = 0;
     target.casting = null;
+    target.movingSpells = [];
     target.statuses = [];
     target.listeners = [];
     target.pendingSoulLink = undefined;
@@ -818,19 +924,24 @@ export class World {
     return Math.max(0, Math.min(0.7, best));
   }
 
-  healUnit(healer: UnitState, target: UnitState, scaledAmount: number, opts: { spellId?: string; spellName?: string; isAbility?: boolean; skipLink?: boolean } = {}): number {
+  healUnit(healer: UnitState, target: UnitState, scaledAmount: number, opts: { spellId?: string; spellName?: string; isAbility?: boolean; skipLink?: boolean; skipModifiers?: boolean } = {}): number {
     if (!target.alive || !Number.isFinite(scaledAmount) || scaledAmount <= 0) return 0;
-    if (target.statuses.some((s) => s.kind === 'cc' && s.ccType === 'cannotattack' && s.spellId === 'CANNOTRECEIVEHEALING')) return 0;
+    if (this.hasStatus(target, (s) => s.kind === 'cannotheal' || (s.kind === 'cc' && s.ccType === 'cannotattack' && s.spellId === 'CANNOTRECEIVEHEALING'))) return 0;
     let amount = scaledAmount;
-    const healerBonus = clampNum(healer.stats.healingDealtBonus + this.statSum(healer, 'healbonus'), -0.7, 5);
-    amount *= Math.max(0.3, 1 + healerBonus);
-    const received = clampNum(target.stats.healingReceivedBonus + this.statSum(target, 'healmodifier'), -0.7, 5);
-    amount *= Math.max(0, 1 + received);
-    const counts = !!opts.isAbility && opts.spellName !== ' ' && this.isHealerWeapon(healer);
-    const sick = this.healingSicknessValue(target, counts ? healer.id : null);
-    if (sick > 0) amount *= 1 - sick;
-    amount = Math.max(0, Math.round(amount));
+    if (!opts.skipModifiers) {
+      const healerBonus = clampNum(healer.stats.healingDealtBonus + this.statSum(healer, 'healbonus'), -0.7, 5);
+      amount *= Math.max(0.3, 1 + healerBonus);
+      const received = clampNum(target.stats.healingReceivedBonus + this.statSum(target, 'healmodifier'), -0.7, 5);
+      amount *= Math.max(0, 1 + received);
+      const counts = !!opts.isAbility && opts.spellName !== ' ' && this.isHealerWeapon(healer);
+      const sick = this.healingSicknessValue(target, counts ? healer.id : null);
+      if (sick > 0) amount *= 1 - sick;
+      amount = Math.max(0, Math.round(amount));
+    } else {
+      amount = Math.max(0, Math.round(amount));
+    }
     if (amount <= 0) return 0;
+    const counts = !opts.skipModifiers && !!opts.isAbility && opts.spellName !== ' ' && this.isHealerWeapon(healer);
     if (counts) target.healLog.push({ sourceUnitId: healer.id, at: this.time });
     const maxHp = this.effectiveMaxHealth(target);
     const actual = Math.min(amount, maxHp - target.hp);
@@ -1236,18 +1347,33 @@ export class World {
   }
 
   /** Interrumpe un casteo o canalización en curso (movimiento, aturdimiento, silencio u otra orden). */
-  interruptCasting(unit: UnitState, reason: string): void {
+  interruptCasting(unit: UnitState, reason: string, mode: 'cancel' | 'interrupt' = 'interrupt'): void {
     const c = unit.casting;
     if (!c) return;
     const kindLabel = c.channel ? 'canalización' : 'casteo';
     const spellNm = unit.abilities[c.abilityKey]?.label?.es ?? spells[c.spellId]?.name.es ?? c.spellId;
     unit.casting = null;
+    if (c.channel) this.finishChannel(unit, c, mode);
     this.log('Se interrumpió la ' + kindLabel + ' de ' + spellNm + ' (' + unit.displayName + '): ' + reason + '.', unit.team, 'cast');
     this.oval('burst', unit.pos, 0.35, { radius: 0.6, color: '#ffb46b' });
   }
 
+  /** Completa una canalización y ejecuta su `endeffect` si la forma de terminar no lo impide. */
+  private finishChannel(unit: UnitState, casting: NonNullable<UnitState['casting']>, mode: 'complete' | 'cancel' | 'interrupt'): void {
+    const endSpellId = casting.channelEndSpellId;
+    if (!endSpellId) return;
+    if (mode === 'cancel' && casting.cancelPreventsEnd) return;
+    if (mode === 'interrupt' && casting.interruptPreventsEnd) return;
+    const endSpell = spells[endSpellId];
+    if (!endSpell) return;
+    const targetUnit = this.get(casting.channel?.targetUnitId ?? casting.targetUnitId);
+    const targetPos = casting.channel?.targetPos ?? casting.targetPos ?? unit.pos;
+    const dir = casting.channel?.dir ?? casting.dir ?? unit.facing;
+    this.beginSpell(unit, undefined, casting.source, endSpell, targetUnit, targetPos, dir, { triggerPassives: false });
+  }
+
   stopUnit(unit: UnitState): void {
-    if (unit.casting) this.interruptCasting(unit, 'orden de detención');
+    if (unit.casting) this.interruptCasting(unit, 'orden de detención', 'cancel');
     unit.order = 'idle';
     unit.moveTarget = null;
     unit.attackTargetId = null;
@@ -1289,22 +1415,22 @@ export class World {
   }
 
   private orderMove(unit: UnitState, pos: Vec2): void {
-    // Mover cancela cualquier casteo o canalización en curso (igual que en Albion).
-    if (unit.casting) this.interruptCasting(unit, 'movimiento');
+    // Mover cancela los casteos y canalizaciones que no permiten movimiento; las que sí lo permiten siguen activas.
+    if (unit.casting && !unit.casting.allowMovement) this.interruptCasting(unit, 'movimiento', 'cancel');
     unit.order = 'move';
     unit.moveTarget = this.clampToMap(pos);
     unit.attackTargetId = null;
   }
 
   private orderAttack(unit: UnitState, target: UnitState): void {
-    if (unit.casting) this.interruptCasting(unit, 'orden de ataque');
+    if (unit.casting) this.interruptCasting(unit, 'orden de ataque', 'cancel');
     unit.order = 'attack';
     unit.attackTargetId = target.id;
     unit.moveTarget = null;
   }
 
   private orderAttackMove(unit: UnitState, pos: Vec2): void {
-    if (unit.casting) this.interruptCasting(unit, 'movimiento');
+    if (unit.casting && !unit.casting.allowMovement) this.interruptCasting(unit, 'movimiento', 'cancel');
     unit.order = 'attackMove';
     unit.moveTarget = this.clampToMap(pos);
     unit.attackTargetId = null;
@@ -1515,7 +1641,11 @@ export class World {
     let spent = 0;
     if (!opts.free) {
       if (unit.casting) return false;
-      if (!this.canCastNow(unit)) return false;
+      if (!this.canCastSpellNow(unit, sp)) return false;
+      // Requisito de cargas del cliente (p. ej. formas de cambiaformas: SHAPE_FEROCITY_STACK).
+      const chargeReq = Math.max(0, Math.floor(num(sp.spellchargesrequired, 0)));
+      const chargeSpell = String(sp.spellchargesspell ?? '');
+      if (chargeReq > 0 && chargeSpell && this.spellStacks(unit, chargeSpell, unit.id) < chargeReq) return false;
       // Una sola habilidad por tick (no se pueden lanzar dos habilidades al mismo tiempo)
       // y una sola habilidad por unidad en la ventana de resolución de un turno.
       if (unit.lastCastTick === this.tick) return false;
@@ -1534,7 +1664,24 @@ export class World {
       spent = realCost;
       unit.energy = Math.max(0, unit.energy - realCost);
     }
-    const target = this.autoTarget(unit, key, targetPos, targetUnitId, sp);
+    let target: { unit?: UnitState; pos?: Vec2 } | null;
+    if (String(sp.target ?? '') === 'storedtarget') {
+      const tag = String(sp.storedtargettag ?? '');
+      const storedMap = unit.storedTargets ?? {};
+      const stored = storedMap[tag] ?? Object.values(storedMap).filter((x) => x.expiresAt >= this.time).sort((a, b) => b.expiresAt - a.expiresAt)[0];
+      if (stored && stored.expiresAt >= this.time) {
+        if (stored.unitId) {
+          const su = this.get(stored.unitId);
+          target = su && su.alive ? { unit: su, pos: { ...su.pos } } : null;
+        } else {
+          target = { pos: { ...stored.pos } };
+        }
+      } else {
+        target = null;
+      }
+    } else {
+      target = this.autoTarget(unit, key, targetPos, targetUnitId, sp);
+    }
     if (!target) {
       if (!opts.free) unit.energy = Math.min(unit.stats.maxEnergy, unit.energy + spent);
       return false;
@@ -1542,6 +1689,9 @@ export class World {
     if (!opts.free) {
       unit.lastCastTick = this.tick;
       if (this.inTurnResolution) unit.turnCasts = (unit.turnCasts ?? 0) + 1;
+      const chargeReq = Math.max(0, Math.floor(num(sp.spellchargesrequired, 0)));
+      const chargeSpell = String(sp.spellchargesspell ?? '');
+      if (chargeReq > 0 && chargeSpell) this.consumeSpellStacks(unit, chargeSpell, chargeReq, unit.id);
       if (comboActive) ab.combo = null;
       const multiNode = arr(sp.multispell).find((m) => m && m.spell && spells[m.spell]);
       if (multiNode) {
@@ -1563,11 +1713,18 @@ export class World {
     }
     const dest = target.pos ?? unit.pos;
     const dir = len(sub(dest, unit.pos)) > 0.05 ? norm(sub(dest, unit.pos)) : unit.facing;
+    if (!opts.free) {
+      this.breakStatusesOnAction(unit, 'breakOnCast');
+      this.triggerEventListeners(unit, 'CastStarted', { targetUnit: target.unit, caster: unit });
+      this.triggerEventPassives(unit, 'CastStarted', target.unit, { abilityKey: key, spell: sp });
+    }
     const ct = opts.free ? 0 : castTimeOf(sp) * (1 - this.getCastReduction(unit));
     if (ct > 0.02) {
       unit.casting = {
         abilityKey: key, spellId: sp.uniquename, source: ab.source, remaining: ct, total: ct,
         targetUnitId: target.unit?.id, targetPos: dest, dir, startPos: { ...unit.pos },
+        castWhileStunned: this.spellFlag(sp, 'castablewhenstunned'),
+        castWhileSilenced: this.spellFlag(sp, 'castablewhensilenced'),
       };
       this.oval('ring', unit.pos, ct, { radius: 1.0, color: '#f4d06f' });
       return true;
@@ -1598,7 +1755,7 @@ export class World {
     return add(caster.pos, scale(dir, range));
   }
 
-  beginSpell(caster: UnitState, abilityKey: AbilityKey | undefined, source: SpellSource, sp: RawSpell, targetUnit: UnitState | undefined, targetPos: Vec2, dir: Vec2, opts: { free?: boolean } = {}): void {
+  beginSpell(caster: UnitState, abilityKey: AbilityKey | undefined, source: SpellSource, sp: RawSpell, targetUnit: UnitState | undefined, targetPos: Vec2, dir: Vec2, opts: { free?: boolean; triggerPassives?: boolean } = {}): void {
     this.abilityStat(caster, sp.uniquename, sp.name.es).casts += 1;
     this.emitSfx(this.spellSfxKind(sp, caster), { team: caster.team, power: 0.65 });
     if (abilityKey) {
@@ -1611,8 +1768,10 @@ export class World {
     const tk = targetKind(sp);
     const ctx: ExecCtx = {
       caster, source, rootSpellId: sp.uniquename, rootName: sp.name.es, targetUnit, targetPos, dir, depth: 0, abilityKey,
+      originPos: { ...caster.pos },
     };
     this.triggerEventListeners(caster, 'CastFinished', { targetUnit, caster });
+    if (opts.triggerPassives !== false) this.triggerEventPassives(caster, 'CastFinished', targetUnit, { abilityKey, spell: sp });
     // Una ventana de combinación puede abrirla el hechizo raíz (castAbility) o un hechizo
     // desencadenado internamente (p. ej. AIR_RAID_SELF_ROOT tras aterrizar Furia del Cielo).
     if (sp.multispell && abilityKey) {
@@ -1684,7 +1843,7 @@ export class World {
       const dashNode = arr(sp.dash)[0];
       const endSp = dashNode?.endeffect ? spells[String(dashNode.endeffect)] : undefined;
       if (endSp) {
-        this.beginSpell(caster, abilityKey, source, endSp, caster, caster.pos, caster.facing);
+        this.beginSpell(caster, abilityKey, source, endSp, caster, caster.pos, caster.facing, { triggerPassives: false });
       }
     }
     if (sp.teleport) {
@@ -1732,6 +1891,13 @@ export class World {
     caster.casting = {
       abilityKey: abilityKey ?? 'e', spellId: sp.uniquename, source, remaining: total, total,
       targetUnitId: ctx.targetUnit?.id, targetPos: ctx.targetPos, dir: ctx.dir, startPos: { ...caster.pos },
+      castWhileStunned: this.spellFlag(sp, 'castablewhenstunned'),
+      castWhileSilenced: this.spellFlag(sp, 'castablewhensilenced'),
+      allowMovement: node.allowmovement === 'true' || node.allowmovement === true,
+      channelEndSpellId: node.endeffect ? String(node.endeffect) : undefined,
+      channelEndTargetMode: String(node.endeffecttarget ?? 'caster'),
+      cancelPreventsEnd: node.cancelpreventsendeffects === 'true' || node.cancelpreventsendeffects === true,
+      interruptPreventsEnd: node.interruptpreventsendeffects === 'true' || node.interruptpreventsendeffects === true,
       channel: {
         spellId: sp.uniquename, remainingTicks: count, interval, initial, startedAt: this.time, timer: initial,
         targetUnitId: ctx.targetUnit?.id, targetPos: ctx.targetPos, dir: ctx.dir, tickIndex: 0,
@@ -1755,15 +1921,36 @@ export class World {
     // initial + (pulsos − 1) × intervalo (fórmula del cliente).
     if (initial <= 1e-6 && casting.channel && casting.channel.remainingTicks > 0) {
       this.scheduleChannelTick(caster, casting, 1);
+      if (caster.casting !== casting) return;
       casting.channel.remainingTicks -= 1;
       casting.channel.tickIndex += 1;
-      if (casting.channel.remainingTicks <= 0 || casting.remaining <= 1e-6) caster.casting = null;
+      if (casting.channel.remainingTicks <= 0 || casting.remaining <= 1e-6) {
+        if (caster.casting === casting) caster.casting = null;
+        this.finishChannel(caster, casting, 'complete');
+      }
     }
+  }
+
+  /** Coste de energía de un pulso de canalización (`channelingspell.energyusage`, absoluto o relativo). */
+  private consumeChannelEnergy(unit: UnitState, casting: NonNullable<UnitState['casting']>): boolean {
+    const node = casting.channelingSpellNode;
+    const raw = num(node?.energyusage, 0);
+    if (raw <= 0) return true;
+    const relative = node?.energyusageisrelative === 'true' || node?.energyusageisrelative === true;
+    const cost = (relative ? unit.stats.maxEnergy * raw : raw) * (1 - this.getEnergyCostReduction(unit));
+    if (cost <= 0) return true;
+    if (unit.energy + 1e-6 < cost) return false;
+    unit.energy = Math.max(0, unit.energy - cost);
+    return true;
   }
 
   /** Lanza (o programa con el hitdelay del nodo) un pulso de canalización. */
   private scheduleChannelTick(unit: UnitState, casting: NonNullable<UnitState['casting']>, tickNo: number): void {
     const node = casting.channelingSpellNode;
+    if (!this.consumeChannelEnergy(unit, casting)) {
+      if (unit.casting === casting) this.interruptCasting(unit, 'sin energía', 'interrupt');
+      return;
+    }
     const hitDelay = node ? Math.max(0, num(node.hitdelay, 0)) : 0;
     if (hitDelay > 0.011) {
       // Copia del estado del canal en el momento del disparo (los pulsos ya lanzados
@@ -1784,7 +1971,7 @@ export class World {
 
   private chargeState(unit: UnitState, spellId: string): { charges: number; updatedAt: number; max: number } {
     const cur = unit.spellCharges[spellId];
-    if (cur && this.time - cur.updatedAt > 8) { cur.charges = 0; cur.updatedAt = this.time; }
+    if (cur && this.time - cur.updatedAt > 15) { cur.charges = 0; cur.updatedAt = this.time; }
     return cur ?? { charges: 0, updatedAt: this.time, max: 99 };
   }
 
@@ -1825,82 +2012,114 @@ export class World {
 
   evalCondValue(cond: any, ctx: ExecCtx, target?: UnitState): boolean {
     if (!cond || typeof cond !== 'object') return true;
-    if (cond.not != null) return !this.evalCondValue(cond.not, ctx, target);
-    if (cond.or != null) return arr(cond.or).some((c) => this.evalCondValue(c, ctx, target));
-    if (cond.and != null) return arr(cond.and).every((c) => this.evalCondValue(c, ctx, target));
-    if (cond.IfSpellActive) {
-      const c = cond.IfSpellActive;
-      const who = String(c.who ?? 'Caster');
-      const unit = who === 'Caster' ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
-      const spellId = String(c.spell ?? '');
-      const need = Math.max(1, num(c.atleastcharges, 1));
-      const onlyCaster = c.casterchargesonly === 'true' || c.casterchargesonly === true;
-      return this.spellStacks(unit, spellId, onlyCaster || who === 'Caster' ? unit.id : null) >= need;
+    // Un mismo objeto condición puede combinar varias claves (p. ej. `and`, `not`,
+    // `IfOwnHealthPercentage`…): todas deben cumplirse (AND lógico).
+    let evaluatedAny = false;
+    if (cond.not != null) {
+      evaluatedAny = true;
+      // `not` con una lista de condiciones niega el OR de la lista (ninguna puede cumplirse).
+      const negated = Array.isArray(cond.not)
+        ? arr(cond.not).some((c) => this.evalCondValue(c, ctx, target))
+        : this.evalCondValue(cond.not, ctx, target);
+      if (negated) return false;
     }
-    if (cond.IfConsumeCharges) {
-      const c = cond.IfConsumeCharges;
-      const who = String(c.who ?? '');
-      const unit = (c.casterchargesonly === 'true' || c.casterchargesonly === true || who === 'Caster') ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
-      const need = Math.max(1, num(c.charges, 1));
-      return this.consumeSpellStacks(unit, String(c.spell ?? ''), need, (c.casterchargesonly === 'true' || who === 'Caster') ? unit.id : null);
+    if (cond.or != null) {
+      evaluatedAny = true;
+      if (!arr(cond.or).some((c) => this.evalCondValue(c, ctx, target))) return false;
     }
-    if (cond.IfTargetHealthPercentage) return this.compareFraction(cond.IfTargetHealthPercentage, (target ?? ctx.targetUnit ?? ctx.caster).hp, this.effectiveMaxHealth(target ?? ctx.targetUnit ?? ctx.caster));
-    if (cond.IfOwnHealthPercentage) return this.compareFraction(cond.IfOwnHealthPercentage, ctx.caster.hp, this.effectiveMaxHealth(ctx.caster));
-    if (cond.IfOwnEnergyPercentage) return this.compareFraction(cond.IfOwnEnergyPercentage, ctx.caster.energy, ctx.caster.stats.maxEnergy);
-    if (cond.IfTargetEnergyPercentage) {
+    if (cond.and != null) {
+      evaluatedAny = true;
+      if (!arr(cond.and).every((c) => this.evalCondValue(c, ctx, target))) return false;
+    }
+    for (const key of Object.keys(cond)) {
+      if (key === 'not' || key === 'or' || key === 'and' || !key.startsWith('If')) continue;
+      evaluatedAny = true;
+      if (!this.evalIfCondition(key, cond[key], ctx, target)) return false;
+    }
+    return evaluatedAny ? true : false;
+  }
+
+  private evalIfCondition(key: string, value: any, ctx: ExecCtx, target?: UnitState): boolean {
+    if (key === 'IfSpellActive') {
+      const list = Array.isArray(value) ? value : [value];
+      return list.some((c) => {
+        if (!c || typeof c !== 'object') return false;
+        const who = String(c.who ?? 'Caster');
+        const unit = who === 'Caster' ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
+        const spellId = String(c.spell ?? '');
+        const need = Math.max(1, num(c.atleastcharges, 1));
+        const onlyCaster = c.casterchargesonly === 'true' || c.casterchargesonly === true;
+        return this.spellStacks(unit, spellId, onlyCaster || who === 'Caster' ? unit.id : null) >= need;
+      });
+    }
+    if (key === 'IfConsumeCharges') {
+      const list = Array.isArray(value) ? value : [value];
+      return list.some((c) => {
+        if (!c || typeof c !== 'object') return false;
+        const who = String(c.who ?? '');
+        const unit = (c.casterchargesonly === 'true' || c.casterchargesonly === true || who === 'Caster') ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
+        const need = Math.max(1, num(c.charges, 1));
+        return this.consumeSpellStacks(unit, String(c.spell ?? ''), need, (c.casterchargesonly === 'true' || who === 'Caster') ? unit.id : null);
+      });
+    }
+    if (key === 'IfTargetHealthPercentage') {
       const t = target ?? ctx.targetUnit ?? ctx.caster;
-      return this.compareFraction(cond.IfTargetEnergyPercentage, t.energy, t.stats.maxEnergy);
+      return this.compareFraction(value, t.hp, this.effectiveMaxHealth(t));
     }
-    if (cond.IfChance) {
-      const c = cond.IfChance;
-      const p = num(c.chance ?? c.value, 1);
+    if (key === 'IfOwnHealthPercentage') return this.compareFraction(value, ctx.caster.hp, this.effectiveMaxHealth(ctx.caster));
+    if (key === 'IfOwnEnergyPercentage') return this.compareFraction(value, ctx.caster.energy, ctx.caster.stats.maxEnergy);
+    if (key === 'IfTargetEnergyPercentage') {
+      const t = target ?? ctx.targetUnit ?? ctx.caster;
+      return this.compareFraction(value, t.energy, t.stats.maxEnergy);
+    }
+    if (key === 'IfChance') {
+      const p = num(value.chance ?? value.value, 1);
       return this.rng.chance(p);
     }
-    if (cond.IfTargetRange) {
-      const c = cond.IfTargetRange;
+    if (key === 'IfTargetRange') {
+      const c = value;
       const t = target ?? ctx.targetUnit;
       if (!t) return false;
       const v = num(c.value ?? c.range ?? c.distance, 0);
       return dist(t.pos, ctx.caster.pos) <= v;
     }
-    if (cond.IfTargetCCEffect) {
-      const c = cond.IfTargetCCEffect;
+    if (key === 'IfTargetCCEffect') {
+      const c = value;
       const t = target ?? ctx.targetUnit;
       if (!t) return false;
       const type = String(c.type ?? c.cc ?? 'stun');
       return this.hasCC(t, type);
     }
-    if (cond.IfTargetType) {
+    if (key === 'IfTargetType') {
       const t = target ?? ctx.targetUnit;
       if (!t) return false;
       const actual = t.isBoss ? 'mob' : 'player';
-      const list = Array.isArray(cond.IfTargetType) ? cond.IfTargetType : [cond.IfTargetType];
+      const list = Array.isArray(value) ? value : [value];
       return list.some((entry: any) => {
         const type = typeof entry === 'string' ? entry : String(entry?.type ?? '');
-        return type === actual || (actual === 'mob' && type.startsWith('mob'));
+        return type === actual || (actual === 'mob' && type.startsWith('mob')) || (actual === 'player' && type.startsWith('player'));
       });
     }
-    if (cond.IfChannelTick) {
-      // Número de pulso de canalización (1-based como en los datos: p. ej. 1, 3, 7).
-      const list = Array.isArray(cond.IfChannelTick) ? cond.IfChannelTick : [cond.IfChannelTick];
+    if (key === 'IfChannelTick') {
+      const list = Array.isArray(value) ? value : [value];
       const cur = this.channelTick || 0;
       return list.some((c: any) => {
         if (!c || typeof c !== 'object') return false;
         const op = String(c.op ?? 'equals');
-        const value = num(c.value, 0);
+        const v = num(c.value, 0);
         const modulo = num(c.modulo, 0);
         const n = modulo > 0 ? cur % modulo : cur;
-        if (op === 'equals' || op === 'equal') return n === value;
-        if (op === 'greaterOrEqual' || op === 'ge') return n >= value;
-        if (op === 'greater' || op === 'gt') return n > value;
-        if (op === 'lessOrEqual' || op === 'le') return n <= value;
-        if (op === 'less' || op === 'lt') return n < value;
+        if (op === 'equals' || op === 'equal') return n === v;
+        if (op === 'greaterOrEqual' || op === 'ge') return n >= v;
+        if (op === 'greater' || op === 'gt') return n > v;
+        if (op === 'lessOrEqual' || op === 'le') return n <= v;
+        if (op === 'less' || op === 'lt') return n < v;
         return false;
       });
     }
-    if (cond.IfIsTargetChanneling) return !!(target ?? ctx.targetUnit)?.casting;
-    if (cond.IfTargetItemTypeEquipped) {
-      const c = cond.IfTargetItemTypeEquipped;
+    if (key === 'IfIsTargetChanneling') return !!(target ?? ctx.targetUnit)?.casting;
+    if (key === 'IfTargetItemTypeEquipped') {
+      const c = value;
       const t = target ?? ctx.targetUnit;
       if (!t || t.isBoss) return false;
       const slot = String(c.slottype ?? '');
@@ -1910,7 +2129,50 @@ export class World {
       const itemSub = String((item as any).subtype ?? (item as any).stats?.shopsubcategory1 ?? '');
       return !sub || itemSub === sub || itemSub.startsWith(sub);
     }
-    if (cond.IfTargetIsTransformed) return false;
+    if (key === 'IfTargetWeaponTypeEquipped') {
+      const t = target ?? ctx.targetUnit;
+      if (!t || t.isBoss) return false;
+      const list = Array.isArray(value) ? value : [value];
+      const branch = items.weapons[t.build.weapon]?.branch ?? '';
+      const isMagicWeapon = t.stats.attackType === 'magic' || /staff|fire|cursed|holy|nature|arcane|frost/i.test(branch);
+      return list.some((entry: any) => {
+        const type = String(typeof entry === 'string' ? entry : entry?.type ?? '').toLowerCase();
+        if (type === 'magic') return isMagicWeapon;
+        if (type === 'physical') return !isMagicWeapon;
+        return false;
+      });
+    }
+    if (key === 'IfSpellCategoryActive') {
+      const list = Array.isArray(value) ? value : [value];
+      return list.some((entry: any) => {
+        const cat = String(entry?.category ?? '');
+        if (!cat) return false;
+        const who = String(entry?.who ?? 'Caster');
+        const unit = who === 'Caster' ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
+        return unit.statuses.some((s) => s.category === cat || (s.spellId && (spells[s.spellId]?.category === cat || spells[s.spellId]?.category === cat)));
+      });
+    }
+    if (key === 'IfOwnLoadPercent') {
+      // En el simulador no hay carga de inventario en combate: carga 0 %.
+      const c = value;
+      const op = String(c.op ?? 'less');
+      const v = num(c.value, 0);
+      const actual = 0;
+      if (op === 'less' || op === 'lt') return actual < v;
+      if (op === 'greater' || op === 'gt') return actual > v;
+      if (op === 'lessOrEqual' || op === 'le') return actual <= v;
+      if (op === 'greaterOrEqual' || op === 'ge') return actual >= v;
+      if (op === 'equals' || op === 'equal') return actual === v;
+      return false;
+    }
+    if (key === 'IfCharge') {
+      const c = value;
+      const who = String(c.who ?? 'Caster');
+      const unit = who === 'Caster' ? ctx.caster : (target ?? ctx.targetUnit ?? ctx.caster);
+      return this.spellStacks(unit, String(c.chargespell ?? c.spell ?? ''), who === 'Caster' ? unit.id : null) > 0;
+    }
+    if (key === 'IfTargetIsTransformed') return !!(target ?? ctx.targetUnit)?.form;
+    // Condiciones de entorno/PvE/gathering no aplicables en la arena del simulador.
     return false;
   }
 
@@ -1973,18 +2235,28 @@ export class World {
 
   /** Notifica que un hechizo/estado ha dejado de estar activo en una unidad. */
   private notifySpellRemoved(unit: UnitState, spellId: string, terminated: boolean): void {
-    if (!unit.listeners.length) return;
-    this.triggerEventListeners(unit, 'SpellRemoved', { removedSpell: spellId });
-    if (terminated) this.triggerEventListeners(unit, 'SpellRemoved_TerminatedPrematurely', { removedSpell: spellId });
+    const listeners = unit.listeners.length > 0;
+    const passives = unit.passives.length > 0;
+    if (!listeners && !passives) return;
+    if (listeners) {
+      this.triggerEventListeners(unit, 'SpellRemoved', { removedSpell: spellId });
+      if (terminated) this.triggerEventListeners(unit, 'SpellRemoved_TerminatedPrematurely', { removedSpell: spellId });
+    }
+    if (terminated) {
+      this.triggerEventPassives(unit, 'SpellRemoved_TerminatedPrematurely', undefined);
+      this.triggerEventPassives(unit, 'EffectRemoved_TerminatedPrematurely', undefined);
+    }
+    this.triggerEventPassives(unit, 'SpellRemoved', undefined);
   }
 
   resolveTargets(rawTarget: string | undefined, ctx: ExecCtx, node?: any): UnitState[] {
     const caster = ctx.caster;
     const t = String(rawTarget ?? node?.target ?? 'self');
-    if (t.includes('mob')) return [];
     const area = ctx.areaTargets;
-    const enemyArea = () => (area ?? []).filter((u) => u.alive && u.team !== caster.team);
-    const allyArea = () => (area ?? []).filter((u) => u.alive && u.team === caster.team);
+    const within = (u: UnitState) => !area || area.includes(u);
+    const pool = area ?? this.units.filter((u) => u.alive);
+    const enemyArea = () => pool.filter((u) => u.alive && u.team !== caster.team && within(u));
+    const allyArea = () => pool.filter((u) => u.alive && u.team === caster.team && within(u));
     if (t === 'self' || t === 'Caster' || t === 'caster' || t === 'factionself') return [caster];
     if (t === 'knockeddownfriendplayer' || t === 'knockeddownplayer' || t === 'knockeddownfriend') {
       const tu = ctx.targetUnit;
@@ -1998,16 +2270,26 @@ export class World {
       return tu && tu.alive ? [tu] : [];
     }
     if (t.startsWith('enemy') || t === 'SpellTarget' || t === 'target' || t === 'target_notCaster') {
-      if (t === 'enemyunmounted' && area) return enemyArea();
-      if (area && area.length) return enemyArea();
+      if (area && area.length) {
+        const list = enemyArea();
+        if (t === 'enemyplayers') return list.filter((u) => !u.isBoss);
+        if (t === 'enemymobs' || t === 'enemymob') return list.filter((u) => u.isBoss);
+        return list;
+      }
       const tu = ctx.targetUnit;
-      if (tu && tu.alive && tu.team !== caster.team) return [tu];
+      if (tu && tu.alive && tu.team !== caster.team) {
+        if (t === 'enemyplayers' && tu.isBoss) return [];
+        if ((t === 'enemymobs' || t === 'enemymob') && !tu.isBoss) return [];
+        return [tu];
+      }
       return [];
     }
     if (t.startsWith('friend') || t === 'ally' || t === 'friendfaction') {
       if (area && area.length) {
-        const list = allyArea();
-        if (t === 'friendother' || t === 'friendotherplayers' || t === 'friendothermobs') return list.filter((u) => u.id !== caster.id);
+        let list = allyArea();
+        if (t === 'friendother' || t === 'friendotherplayers' || t === 'friendothermobs') list = list.filter((u) => u.id !== caster.id);
+        if (t === 'friendallplayers' || t === 'friendotherplayers' || t === 'friendplayers') return list.filter((u) => !u.isBoss);
+        if (t === 'friendmobs' || t === 'friendothermobs') return list.filter((u) => u.isBoss);
         return list;
       }
       const tu = ctx.targetUnit;
@@ -2017,8 +2299,12 @@ export class World {
       }
       return [];
     }
-    if (t === 'allplayers' || t === 'all' || t === 'allunmounted') {
-      if (area && area.length) return area.filter((u) => u.alive);
+    if (t === 'allplayers' || t === 'all' || t === 'allunmounted' || t === 'allmobs') {
+      if (area && area.length) {
+        if (t === 'allplayers') return area.filter((u) => u.alive && !u.isBoss);
+        if (t === 'allmobs') return area.filter((u) => u.alive && u.isBoss);
+        return area.filter((u) => u.alive);
+      }
       if (ctx.targetUnit && ctx.targetUnit.alive) return [ctx.targetUnit];
       return [caster];
     }
@@ -2076,7 +2362,8 @@ export class World {
     const effect = effectId ? spells[effectId] : undefined;
     const shape = areaShape(sea);
     const tkRoot = targetKind(spells[ctx.rootSpellId]);
-    const delay = forcedDelay !== undefined ? Math.max(0, forcedDelay) : baseDelay + Math.min(0.45, Math.max(0, num(sea.time, 0) * 0.2));
+    const visible = sea.visible === 'true' || sea.visible === true;
+    const delay = forcedDelay !== undefined ? Math.max(0, forcedDelay) : baseDelay + (visible ? Math.min(0.45, Math.max(0, num(sea.time, 0) * 0.2)) : 0);
     this.after(delay, () => {
       const caster = ctx.caster;
       if (!caster.alive) return;
@@ -2303,7 +2590,15 @@ export class World {
     for (const target of targets) {
       if (type === 'movespeedbonus' && raw < 0) {
         const slowDur = num(b.time, 0) > 0 ? num(b.time, 0) : 2;
-        const ok = this.applyCC(caster, target, 'slow', slowDur, statusSpellId, spellName, 'debuff', { value: raw, ignoreResist: b.donttriggerdiminishingreturns === 'true' });
+        const flag = (key: string) => b[key] === 'true' || b[key] === true || node[key] === 'true' || node[key] === true;
+        const ok = this.applyCC(caster, target, 'slow', slowDur, statusSpellId, spellName, 'debuff', {
+          value: raw,
+          ignoreCCResistance: flag('ignorecrowdcontrolresistance'),
+          ignoreBonusDuration: flag('ignorebonusccdurationscaling'),
+          ignoreDR: flag('ignorediminishingreturns'),
+          addDR: !flag('donttriggerdiminishingreturns'),
+          breakOnDamage: flag('damagebreakseffect'),
+        });
         if (!ok && !this.hasCC(target, 'slow')) continue;
         continue;
       }
@@ -2327,14 +2622,27 @@ export class World {
     const initial = Math.max(0, num(d.initialinterval, 0));
     const totalDur = initial + interval * count;
     const raw = Math.abs(num(d.change, 0));
-    const dtype: 'physical' | 'magic' | 'true' = String(d.effecttype ?? 'true') === 'physical' ? 'physical' : String(d.effecttype ?? 'true') === 'magic' ? 'magic' : 'true';
+    const relativeMax = String(d.changetype ?? '') === 'relativemax';
+    const ignoreArmor = d.ignorearmor === 'true' || d.ignorearmor === true;
+    const ignoreAbility = d.ignoreabilitypowerscaling === 'true' || d.ignoreabilitypowerscaling === true;
+    const ignoreBonus = d.ignorebonusdamagescaling === 'true' || d.ignorebonusdamagescaling === true;
+    const rawEt = String(d.effecttype ?? d.damagetype ?? '').toLowerCase();
+    const dtype: 'physical' | 'magic' | 'true' = rawEt === 'physical' ? 'physical' : rawEt === 'magic' ? 'magic' : rawEt === 'true' ? 'true' : (ignoreArmor ? 'true' : 'magic');
     const statusSpellId = ctx.rootSpellId;
+    const rootCat = spells[ctx.rootSpellId]?.category;
+    const periodicCategory = !negative ? 'buff' : (rootCat && rootCat !== 'instant' ? String(rootCat) : 'debuff');
     for (const target of targets) {
       const existing = target.statuses.find((s) => {
         return s.kind === (negative ? 'dot' : 'hot') && s.spellId === statusSpellId && s.sourceUnitId === caster.id;
       });
+      const tickBase = relativeMax ? raw * Math.max(1, this.effectiveMaxHealth(target)) : raw;
       const spec = negative
-        ? { dtype, amount: raw * damageFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceTeam: caster.team, sourceUnitId: caster.id, sourceSpellName: ctx.rootName, sourceSpellId: ctx.rootSpellId }
+        ? {
+            dtype, amount: (relativeMax || ignoreAbility ? tickBase : tickBase * damageFactor(source)),
+            interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial,
+            sourceTeam: caster.team, sourceUnitId: caster.id, sourceSpellName: ctx.rootName, sourceSpellId: ctx.rootSpellId,
+            ignoreBonus,
+          }
         : { amount: raw * healingFactor(source), interval, initialDelay: initial, remainingTicks: count, nextTick: this.time + initial, sourceUnitId: caster.id, sourceSpellName: ctx.rootName, sourceSpellId: ctx.rootSpellId };
       if (existing) {
         if (negative) existing.dot = spec as any; else existing.hot = spec as any;
@@ -2342,10 +2650,106 @@ export class World {
         continue;
       }
       const st = this.addStatus(target, caster, source, {
-        kind: negative ? 'dot' : 'hot', spellId: statusSpellId, spellName: ctx.rootName, category: negative ? 'debuff' : 'buff', duration: totalDur,
+        kind: negative ? 'dot' : 'hot', spellId: statusSpellId, spellName: ctx.rootName, category: periodicCategory, duration: totalDur,
       });
       if (negative) st.dot = spec as any; else st.hot = spec as any;
     }
+  }
+
+  private flattenEntries(raw: any): any[] {
+    if (Array.isArray(raw)) return raw.flatMap((v) => this.flattenEntries(v));
+    return raw && typeof raw === 'object' ? [raw] : [];
+  }
+
+  private executeAura(aura: any, ctx: ExecCtx, depth: number): void {
+    const effectId = String(aura.spell ?? '');
+    const effect = spells[effectId];
+    if (!effect) return;
+    const radius = Math.max(0.5, num(aura.auraradius, 3));
+    const time = Math.max(0, num(aura.time, 0));
+    const link = aura.linktochanneling === 'true' || aura.linktochanneling === true;
+    const maxT = Math.max(1, num(aura.maxauratargets, 0) || maxTargetsOf(aura));
+    const side = this.sideFromTarget(effect.target ?? aura.target);
+    const applyPulse = () => {
+      const caster = ctx.caster;
+      if (!caster.alive) return;
+      let targets = this.circleTargets(caster.pos, radius, side === 'all' ? 'all' : side, caster);
+      if (maxT < targets.length) targets = targets.slice(0, maxT);
+      for (const t of targets) {
+        if (!t.alive) continue;
+        // No refrescar/reapilar el mismo efecto sobre el mismo objetivo.
+        if (t.statuses.some((s) => s.spellId === effect.uniquename && s.sourceUnitId === caster.id)) continue;
+        const childCtx: ExecCtx = {
+          ...ctx, caster, depth: depth + 1, targetUnit: t, targetPos: { ...t.pos }, areaTargets: [t], dir: norm(sub(t.pos, caster.pos)),
+        };
+        this.executeNodeEffects(effect, childCtx, depth + 1, { skipDelivery: false });
+      }
+    };
+    applyPulse();
+    if (!link && time > 0.5) {
+      const interval = 0.5;
+      const pulses = Math.floor(time / interval);
+      const startedAt = this.time;
+      for (let i = 1; i <= pulses; i++) {
+        this.after(i * interval, () => {
+          if (!ctx.caster.alive || this.time > startedAt + time + 0.1) return;
+          applyPulse();
+        });
+      }
+    }
+  }
+
+  private executeChain(chain: any, ctx: ExecCtx, depth: number): void {
+    const effectId = String(chain.spell ?? '');
+    const effect = spells[effectId];
+    if (!effect) return;
+    const caster = ctx.caster;
+    const chainTarget = String(chain.chaintarget ?? chain.target ?? effect.target ?? 'enemy');
+    const ally = chainTarget.startsWith('friend');
+    const maxCount = Math.max(1, num(chain.maxcount, 3) || 3);
+    const maxDistance = Math.max(0, num(chain.maxdistance, 6));
+    const interval = Math.max(0.05, num(chain.interval, 0.3) || 0.3);
+    const onlyUnique = chain.onlyuniquetargets === 'true' || chain.onlyuniquetargets === true;
+    const matches = (u: UnitState) => u.alive && this.isTargetable(u) && (ally ? u.team === caster.team : u.team !== caster.team);
+    let initial = ctx.targetUnit && matches(ctx.targetUnit) ? ctx.targetUnit : undefined;
+    if (!initial) {
+      const ref = ctx.targetPos ?? caster.pos;
+      const pool = this.units.filter(matches).sort((a, b) => dist(a.pos, ref) - dist(b.pos, ref) || a.id.localeCompare(b.id));
+      initial = pool[0];
+    }
+    if (!initial) return;
+    const visited = new Set<string>();
+    const hop = (target: UnitState, step: number) => {
+      const casterNow = this.get(caster.id);
+      if (!casterNow || !casterNow.alive || !target.alive) return;
+      visited.add(target.id);
+      const childCtx: ExecCtx = {
+        ...ctx, caster: casterNow, targetUnit: target, targetPos: { ...target.pos }, areaTargets: [target], depth: depth + 1,
+        dir: dist(target.pos, casterNow.pos) > 0.05 ? norm(sub(target.pos, casterNow.pos)) : casterNow.facing,
+      };
+      if (step > 0) {
+        this.oval('line', casterNow.pos, 0.22, { length: dist(casterNow.pos, target.pos), angle: Math.atan2(target.pos.y - casterNow.pos.y, target.pos.x - casterNow.pos.x), width: 0.16, color: this.teamColor(casterNow.team) });
+      }
+      this.executeNodeEffects(effect, childCtx, depth + 1, { skipDelivery: false });
+      if (step + 1 >= maxCount || !casterNow.alive) return;
+      const nextPool = this.units.filter((u) => u.id !== target.id && matches(u) && dist(u.pos, target.pos) <= maxDistance && (!onlyUnique || !visited.has(u.id)));
+      nextPool.sort((a, b) => dist(a.pos, target.pos) - dist(b.pos, target.pos) || a.id.localeCompare(b.id));
+      const next = nextPool[0];
+      if (!next) return;
+      this.after(interval, () => hop(next, step + 1));
+    };
+    hop(initial, 0);
+  }
+
+  private abilityKeyForSlot(slot: string): AbilityKey | null {
+    if (slot === 'mainhand1' || slot === 'transformationmainhand1' || slot === 'offhandormainhand1') return 'q';
+    if (slot === 'mainhand2' || slot === 'transformationmainhand2' || slot === 'offhandormainhand2') return 'w';
+    if (slot === 'offhandormainhand3' || slot === 'mainhand3' || slot === 'transformationmainhand3') return 'e';
+    if (slot === 'head' || slot === 'helmet') return 'head';
+    if (slot === 'armor' || slot === 'chest') return 'armor';
+    if (slot === 'shoes' || slot === 'boots') return 'shoes';
+    if (slot === 'potion' || slot === 'consumable') return 'potion';
+    return null;
   }
 
   executeNodeEffects(node: any, ctx: ExecCtx, depth: number, opts: { skipDelivery?: boolean } = {}): void {
@@ -2406,31 +2810,123 @@ export class World {
       }
     }
 
+    // Objetivos guardados para combinaciones (Imagen posterior, Obelisco glacial, Escudo divino…).
+    for (const st of arr(node.storetargets)) {
+      if (!st || typeof st !== 'object') continue;
+      if (!this.evalNodeConditions(st, ctx)) continue;
+      const tag = String(st.tag ?? 'default');
+      const dur = Math.max(0.1, num(st.time, 0) || 5);
+      const targetType = String(st.targettype ?? '');
+      let pos: Vec2 | undefined;
+      let unitId: string | undefined;
+      if (targetType === 'spelltarget' || String(st.target ?? '').startsWith('friend') || String(st.target ?? '').startsWith('enemy')) {
+        const tu = ctx.targetUnit;
+        if (tu) { pos = { ...tu.pos }; unitId = tu.id; }
+      }
+      if (!pos) {
+        // Las áreas ancladas al lanzador (p. ej. Imagen posterior) guardan la posición original.
+        const firstSea = arr(node.spelleffectarea)[0];
+        const posAtCaster = firstSea && String(firstSea.position ?? '') === 'atcaster';
+        pos = posAtCaster && ctx.originPos && arr(node.dash).length ? { ...ctx.originPos } : { ...(ctx.targetPos ?? ctx.originPos ?? ctx.caster.pos) };
+      }
+      const map = ctx.caster.storedTargets ?? (ctx.caster.storedTargets = {});
+      map[tag] = { pos, ...(unitId ? { unitId } : {}), expiresAt: this.time + dur };
+    }
+    for (const rs of arr(node.removestoredtargets)) {
+      if (!rs || typeof rs !== 'object') continue;
+      const tag = String(rs.tag ?? '');
+      if (!tag) continue;
+      const map = ctx.caster.storedTargets;
+      if (map) delete map[tag];
+    }
+    // Invisibilidad (Emboscada, Punto ciego, Carrera espectral…): oculta como objetivo
+    // y se rompe al atacar/lanzar/recibir daño según los flags del cliente.
+    for (const inv of arr(node.invisibility)) {
+      if (!inv || typeof inv !== 'object') continue;
+      if (!this.evalNodeConditions(inv, ctx)) continue;
+      const targets = this.resolveTargets(inv.target ?? node.target ?? 'self', ctx, node);
+      const rawTime = num(inv.time, 0);
+      const dur = rawTime > 0 ? rawTime : (inv.linktochanneling === 'true' || inv.linktochanneling === true ? 0.2 : 1);
+      const to = String(inv.to ?? 'everyone');
+      const breakOnDamage = inv.damagebreakseffect === 'true' || inv.damagebreakseffect === true;
+      const breakOnAttack = inv.attackingbreakseffect === 'true' || inv.attackingbreakseffect === true;
+      const breakOnCast = inv.castingbreakseffect === 'true' || inv.castingbreakseffect === true;
+      for (const t of targets) {
+        if (!t.alive) continue;
+        this.addStatus(t, caster, source, {
+          kind: 'invisibility', spellId: ctx.rootSpellId, spellName: spellLabel, category: String(node.category ?? 'invisibility'),
+          duration: dur, invisibilityTo: to, ...(breakOnDamage ? { breakOnDamage: true } : {}),
+          ...(breakOnAttack ? { breakOnAttack: true } : {}), ...(breakOnCast ? { breakOnCast: true } : {}),
+        });
+      }
+    }
+    // Efectos dummy: marcan un hechizo/estado activo sin efecto mecánico directo
+    // (p. ej. cooldown de capa o ventanas de tiempo usadas por condiciones).
+    for (const dm of arr(node.dummy)) {
+      if (!dm || typeof dm !== 'object') continue;
+      if (!this.evalNodeConditions(dm, ctx)) continue;
+      const targets = this.resolveTargets(dm.target ?? node.target ?? 'self', ctx, node);
+      const dur = Math.max(0.05, num(dm.time, 0) || 30);
+      for (const t of targets) {
+        if (!t.alive) continue;
+        this.addStatus(t, caster, source, {
+          kind: 'dummy', spellId: node.uniquename ?? ctx.rootSpellId, spellName: spellLabel,
+          category: String(node.category ?? 'buff'), duration: dur,
+        });
+      }
+    }
     for (const d of arr(node.directattributechange)) {
       if (!d || typeof d !== 'object') continue;
       if (!this.evalNodeConditions(d, ctx)) continue;
       const targets = this.resolveTargets(d.target ?? node.target, ctx, node);
       if (!targets.length) continue;
       const attr = String(d.attribute ?? 'health');
-      const rawChange = num(d.change, 0);
-      const dtype: 'physical' | 'magic' | 'true' = String(d.effecttype ?? 'true') === 'physical' ? 'physical' : String(d.effecttype ?? 'true') === 'magic' ? 'magic' : 'true';
+      let rawChange = num(d.change, 0);
+      if (d.valueoverride && typeof d.valueoverride === 'object') {
+        const ovs = Array.isArray(d.valueoverride) ? d.valueoverride : [d.valueoverride];
+        for (const ov of ovs) {
+          if (!ov || typeof ov !== 'object' || !ov.IfCharge) continue;
+          const c = ov.IfCharge;
+          const unit = String(c.who ?? 'Caster') === 'Caster' ? caster : (ctx.targetUnit ?? caster);
+          const charges = this.spellStacks(unit, String(c.chargespell ?? c.spell ?? ''), String(c.who ?? 'Caster') === 'Caster' ? unit.id : null);
+          const picks = arr(c.change).slice().sort((a, b) => num(b.mincharges, 0) - num(a.mincharges, 0));
+          const pick = picks.find((o) => charges >= num(o.mincharges, 0));
+          if (pick) rawChange = num(pick.value, rawChange);
+        }
+      }
+      const rawEt = String(d.effecttype ?? d.damagetype ?? '').toLowerCase();
+      const dtype: 'physical' | 'magic' | 'true' = rawEt === 'physical' ? 'physical' : rawEt === 'true' ? 'true' : 'magic';
       let escalation = 1;
       if (targets.length > 1) {
         const factor = num(d.targetcountvaluebonusfactor, ctx.areaTargets ? 0.08 : 0);
         if (factor > 0) escalation = 1 + factor * Math.min(rules.aoeEscalation.maxExtraTargets, targets.length - 1);
       }
+      let anyHit = false;
       for (const target of targets) {
         if (!target.alive) continue;
         if (attr === 'health') {
           if (rawChange < 0) {
             const amount = Math.abs(rawChange) * damageFactor(source) * escalation;
-            this.dealDamage(caster, target, amount, dtype, { spellId: ctx.rootSpellId, spellName: ctx.rootName, isAuto: false });
+            const dealt = this.dealDamage(caster, target, amount, dtype, { spellId: ctx.rootSpellId, spellName: ctx.rootName, isAuto: false });
+            if (dealt > 0) anyHit = true;
           } else if (rawChange > 0) {
             this.healUnit(caster, target, rawChange * healingFactor(source) * escalation, { spellId: ctx.rootSpellId, spellName: ctx.rootName, isAbility: true });
           }
         } else if (attr === 'energy') {
           const delta = rawChange * damageFactor(source) * escalation;
           target.energy = clampNum(target.energy + delta, 0, target.stats.maxEnergy);
+        }
+      }
+      // Eventos ligados al golpe (p. ej. Torbellino da velocidad al golpear, Pilar llameante reduce CD).
+      if (anyHit && d.Event && typeof d.Event === 'object') {
+        const eventDef = d.Event;
+        const evSpellName = eventDef.Spell?.name ?? eventDef.Spell?.spell ?? eventDef.spell;
+        const evTarget = String(eventDef.Spell?.target ?? 'Caster');
+        const evSpell = evSpellName ? spells[String(evSpellName)] : undefined;
+        if (evSpell) {
+          const targetUnit = evTarget === 'Caster' || evTarget === 'self' ? caster : (ctx.targetUnit ?? caster);
+          const eventCtx: ExecCtx = { ...ctx, targetUnit, targetPos: targetUnit.pos, dir: caster.facing };
+          this.executeNodeEffects(evSpell, eventCtx, depth + 1, { skipDelivery: false });
         }
       }
     }
@@ -2443,6 +2939,16 @@ export class World {
       this.addPeriodic(d, ctx, num(d.change, 0) < 0);
     }
 
+    for (const chain of arr(node.chainspell)) {
+      if (!chain || typeof chain !== 'object') continue;
+      if (!this.evalNodeConditions(chain, ctx)) continue;
+      this.executeChain(chain, ctx, depth);
+    }
+    for (const aura of arr(node.aura)) {
+      if (!aura || typeof aura !== 'object') continue;
+      if (!this.evalNodeConditions(aura, ctx)) continue;
+      this.executeAura(aura, ctx, depth);
+    }
     for (const b of arr(node.buffovertime)) {
       if (!b || typeof b !== 'object') continue;
       if (!this.evalNodeConditions(b, ctx)) continue;
@@ -2460,51 +2966,149 @@ export class World {
         if (!conds) continue;
         const targets = this.resolveTargets(cc.target ?? node.target, ctx, node);
         const base = num(cc.time, 0);
-        if (base <= 0) continue;
-        const ignoreScale = node.ignoreabilitypowerscaling === 'true' || cc.ignoreabilitypowerscaling === 'true';
-        let dur = ccDuration(base, source, ignoreScale);
+        const isMove = key === 'knockback' || key === 'pull';
+        if (base <= 0 && !isMove) continue;
+        const flag = (key: string) => cc[key] === 'true' || cc[key] === true || node[key] === 'true' || node[key] === true;
+        const ignoreScale = flag('ignoreabilitypowerscaling');
+        const dur = base > 0 ? ccDuration(base, source, ignoreScale) : 0;
+        const ccOpts = {
+          ignoreCCResistance: flag('ignorecrowdcontrolresistance'),
+          ignoreBonusDuration: flag('ignorebonusccdurationscaling'),
+          ignoreDR: flag('ignorediminishingreturns'),
+          addDR: !flag('donttriggerdiminishingreturns'),
+          breakOnDamage: flag('damagebreakseffect'),
+          breakOnAttack: flag('attackingbreakseffect'),
+          breakOnCast: flag('castingbreakseffect'),
+        };
         for (const target of targets) {
           if (!target.alive) continue;
-          const ok = this.applyCC(caster, target, key, dur, ctx.rootSpellId, spellLabel, String(cc.category ?? node.category ?? 'crowdcontrol'));
-          if (!ok) continue;
-          if (key === 'knockback' || key === 'pull') {
-            const away = key === 'knockback' ? norm(sub(target.pos, caster.pos)) : norm(sub(caster.pos, target.pos));
-            const push = 0.6 + Math.min(1.8, dur * 1.6);
-            target.pos = this.clampToMap(add(target.pos, scale(away, push)));
+          if (isMove) {
+            if (base > 0 && target.id !== caster.id) {
+              const ok = this.applyCC(caster, target, key, dur, ctx.rootSpellId, spellLabel, String(cc.category ?? node.category ?? 'crowdcontrol'), ccOpts);
+              if (!ok) continue;
+            }
+            if (key === 'knockback') {
+              let dir: Vec2;
+              if (target.id === caster.id) dir = scale(caster.facing, -1);
+              else {
+                const ref = String(cc.fromwhere ?? 'FromCaster') === 'FromCollisionPoint' ? (ctx.targetPos ?? caster.pos) : caster.pos;
+                const delta = sub(target.pos, ref);
+                dir = len(delta) > 0.05 ? norm(delta) : norm(sub(target.pos, caster.pos));
+                if (len(dir) < 0.05) dir = norm(caster.facing);
+              }
+              const rawDist = num(cc.distance, NaN);
+              const move = Number.isFinite(rawDist) && rawDist > 0 ? rawDist : 0.6 + Math.min(1.8, (dur || 0.3) * 1.6);
+              target.pos = this.clampToMap(add(target.pos, scale(dir, Math.min(20, move))));
+            } else {
+              if (target.id === caster.id) {
+                const dest = ctx.targetUnit?.pos ?? ctx.targetPos;
+                if (dest) {
+                  const d = dist(caster.pos, dest);
+                  const endRaw = num(cc.enddistance, 0);
+                  const stop = Math.max(0.6, endRaw < 0 ? Math.abs(endRaw) : Math.min(d, Math.max(0, d - Math.max(1, num(cc.distance, d)))));
+                  if (d > stop + 0.05) caster.pos = this.clampToMap(add(dest, scale(norm(sub(caster.pos, dest)), stop)));
+                }
+              } else {
+                const dest = String(cc.pullwhere ?? '') === 'ToOriginalCasterPosition' ? (ctx.originPos ?? caster.pos) : caster.pos;
+                const endDist = Math.max(0, num(cc.enddistance, 0));
+                const d = dist(target.pos, dest);
+                if (d > endDist + 0.05) {
+                  const move = Math.max(0.05, num(cc.distance, d - endDist));
+                  const targetDist = Math.max(0, d - move);
+                  const useDist = Math.max(endDist, targetDist);
+                  target.pos = this.clampToMap(add(dest, scale(norm(sub(target.pos, dest)), useDist)));
+                }
+              }
+            }
+            this.oval('ring', target.pos, 0.45, { radius: 0.9, color: '#8fb7ff' });
+            continue;
           }
+          const ok = this.applyCC(caster, target, key, dur, ctx.rootSpellId, spellLabel, String(cc.category ?? node.category ?? 'crowdcontrol'), ccOpts);
+          if (!ok) continue;
           this.oval('ring', target.pos, 0.45, { radius: 0.9, color: key === 'stun' ? '#ffd166' : '#8fb7ff' });
         }
       }
     }
 
-    for (const sh of arr(node.damageshield)) {
+      const remEffectsEvt = arr(node.removeeffectoneventactive).find((e: any) => e && String(e.event ?? '') === 'EffectRemoved_TerminatedPrematurely');
+      for (const sh of arr(node.damageshield)) {
       if (!sh || typeof sh !== 'object') continue;
       if (!this.evalNodeConditions(sh, ctx)) continue;
       const targets = this.resolveTargets(sh.target ?? node.target, ctx, node);
       const amount = Math.max(0, num(sh.damageabsorbed, 0) * damageFactor(source));
       const duration = num(sh.time, 0) || 3;
       if (amount <= 0) continue;
+      const shieldEffectName = sh.effectname ? String(sh.effectname) : undefined;
+      const matchesRemoval = remEffectsEvt && (!remEffectsEvt.eventtriggereffectname || String(remEffectsEvt.eventtriggereffectname) === shieldEffectName);
+      const breakRemoves = matchesRemoval
+        ? String(remEffectsEvt.removespelleffectnames ?? '').split(',').map((s: string) => s.trim()).filter(Boolean)
+        : [];
       for (const target of targets) {
         const existing = target.statuses.find((s) => s.kind === 'shield' && s.spellId === ctx.rootSpellId && s.sourceUnitId === caster.id);
-        if (existing) { existing.remaining = duration; existing.duration = duration; existing.shield = { initial: amount, remaining: amount }; continue; }
+        if (existing) {
+          existing.remaining = duration; existing.duration = duration; existing.shield = { initial: amount, remaining: amount };
+          if (shieldEffectName) existing.effectName = shieldEffectName;
+          if (breakRemoves.length) existing.breakRemovesEffects = breakRemoves;
+          continue;
+        }
         this.addStatus(target, caster, source, {
           kind: 'shield', spellId: ctx.rootSpellId, spellName: ctx.rootName, category: String(node.category ?? 'buff'),
           duration, shield: { initial: amount, remaining: amount },
+          ...(shieldEffectName ? { effectName: shieldEffectName } : {}),
+          ...(breakRemoves.length ? { breakRemovesEffects: breakRemoves } : {}),
         });
       }
     }
 
     for (const h of arr(node.healonhit)) {
       if (!h || typeof h !== 'object') continue;
+      if (!this.evalNodeConditions(h, ctx)) continue;
       const targets = this.resolveTargets(h.target ?? node.target, ctx, node);
       const duration = num(h.time, 0) || 60;
       const percent = num(h.percentage, 0);
       if (percent <= 0) continue;
+      let rawCap = num(h.maxhealpercentageperinterval, 0);
+      if (rawCap > 1) rawCap /= 100;
+      const interval = Math.max(0.1, num(h.updateinterval, 1) || 1);
+      const chance = num(h.chance, 1);
+      const skipModifiers = h.usehealingmodifiers === 'false' || h.usehealingmodifiers === false;
       for (const target of targets) {
+        if (!target.alive) continue;
         this.addStatus(target, caster, source, {
           kind: 'healonhit', spellId: ctx.rootSpellId, spellName: ctx.rootName, category: String(node.category ?? 'buff'),
-          duration, healOnHit: { percent, dtype: 'true', maxHealPercent: num(h.maxhealpercentageperinterval, 1), accumulatedHeal: 0, lastReset: this.time },
+          duration, healOnHit: { percent, dtype: 'true', maxHealPercent: rawCap, accumulatedHeal: 0, lastReset: this.time, interval, chance, skipModifiers },
         });
+      }
+    }
+    // Anula la curación recibida (Corte prohibido, Rocas místicas, Bloque de hielo…).
+    for (const ch of arr(node.cannotreceivehealing)) {
+      if (!ch || typeof ch !== 'object' || typeof ch === 'string') continue;
+      if (!this.evalNodeConditions(ch, ctx)) continue;
+      const targets = this.resolveTargets(ch.target ?? node.target, ctx, node);
+      const duration = Math.max(0.05, num(ch.time, 0) || 1);
+      for (const target of targets) {
+        if (!target.alive) continue;
+        this.addStatus(target, caster, source, {
+          kind: 'cannotheal', spellId: ctx.rootSpellId, spellName: spellLabel, category: 'debuff', duration,
+        });
+      }
+    }
+    // Reinicio/reducción de enfriamientos (Disparo rápido, Destello de perspicacia, Rebanacuellos…).
+    for (const rc of this.flattenEntries(node.resetcooldowns)) {
+      if (!rc || typeof rc !== 'object') continue;
+      if (!this.evalNodeConditions(rc, ctx, ctx.targetUnit)) continue;
+      const slot = String(rc.slot ?? '');
+      const key = this.abilityKeyForSlot(slot);
+      if (!key) continue;
+      const amount = Math.max(0, num(rc.amount, 1));
+      const relative = !(rc.relative === 'false' || rc.relative === false);
+      const targets = this.resolveTargets(rc.target ?? 'self', ctx, node);
+      for (const t of targets) {
+        const ab = t.abilities[key];
+        if (!ab) continue;
+        const cut = relative ? amount * Math.max(ab.cooldown.total, 0) : amount;
+        ab.cooldown.remaining = Math.max(0, ab.cooldown.remaining - cut);
+        if (ab.cooldown.remaining <= 1e-9) ab.cooldown.remaining = 0;
       }
     }
 
@@ -2535,7 +3139,13 @@ export class World {
       const targets = this.resolveTargets(imm.target ?? node.target, ctx, node);
       const duration = num(imm.time, 0) || 1;
       const type = String(imm.type ?? 'all');
-      for (const target of targets) this.addStatus(target, caster, source, { kind: 'ccimmunity', spellId: ctx.rootSpellId, spellName: spellLabel, category: 'buff', duration, immunityTypes: [type] });
+      const effectName = imm.effectname ? String(imm.effectname) : undefined;
+      for (const target of targets) {
+        this.addStatus(target, caster, source, {
+          kind: 'ccimmunity', spellId: ctx.rootSpellId, spellName: spellLabel, category: 'buff', duration, immunityTypes: [type],
+          ...(effectName ? { effectName } : {}),
+        });
+      }
     }
 
     for (const imm of arr(node.spellimmunity)) {
@@ -2567,6 +3177,7 @@ export class World {
       for (const target of targets) {
         const removedIds = new Set<string>();
         target.statuses = target.statuses.filter((s) => {
+          if (s.spellId === ctx.rootSpellId) return true;
           const hit = (category && s.category === category) || (spellId && s.spellId === spellId);
           if (hit) removedIds.add(s.spellId);
           return !hit;
@@ -2616,23 +3227,84 @@ export class World {
       }
     }
 
+    // Rastros/efectos que se desencadenan tras moverse cierta distancia (`castspellafterdistancemoved`):
+    // Combustión (rastro de fuego del objetivo), Paseo congelado y Suelo putrefacto (rastros del lanzador)
+    // e Imagen posterior (cancelación al alejarse más de la distancia límite).
+    for (const csa of arr(node.castspellafterdistancemoved)) {
+      if (!csa || typeof csa !== 'object') continue;
+      if (!this.evalNodeConditions(csa, ctx, ctx.targetUnit)) continue;
+      const childId = String(csa.spell ?? '');
+      const child = spells[childId];
+      if (!child) continue;
+      const totalTime = num(csa.time, 0);
+      if (totalTime <= 0) continue;
+      const threshold = Math.max(0, num(csa.castafterdistancemoved, 0));
+      const fallback = Math.max(0, num(csa.castspellintervalnotenoughmovement, 0));
+      if (threshold <= 0 && fallback <= 0) continue;
+      const first = csa.firstcastonapply === 'true' || csa.firstcastonapply === true;
+      const owners = this.resolveTargets(csa.target ?? node.target ?? 'self', ctx, node);
+      for (const owner of owners) {
+        if (!owner.alive) continue;
+        const list = owner.movingSpells ?? (owner.movingSpells = []);
+        const state: MovingSpellState = {
+          spellId: childId, source, casterId: caster.id, ownerId: owner.id,
+          rootSpellId: ctx.rootSpellId, rootName: ctx.rootName,
+          remaining: totalTime, threshold, fallback,
+          lastPos: { ...owner.pos }, moved: 0, sinceLast: 0,
+        };
+        const idx = list.findIndex((m) => m.rootSpellId === ctx.rootSpellId && m.spellId === childId && m.casterId === caster.id);
+        if (idx >= 0) list[idx] = state; else list.push(state);
+        if (first) {
+          const dir = len(owner.facing) > 0.01 ? owner.facing : caster.facing;
+          this.beginSpell(caster, undefined, source, child, owner, { ...owner.pos }, dir, { triggerPassives: false });
+        }
+      }
+    }
+
+    // setcrowdcontroldiminishingreturns: normaliza el contador de DR del tipo indicado
+    // cuando el objetivo tiene activo ese CC (limpiezas como CLEANSE, usado por pociones y hechizos de limpieza).
+    for (const sdr of arr(node.setcrowdcontroldiminishingreturns)) {
+      if (!sdr || typeof sdr !== 'object') continue;
+      const drType = String(sdr.type ?? '');
+      const map: Record<string, ActiveStatus['ccType']> = {
+        DRStun: 'stun', DRRoot: 'root', DRSilence: 'silence', DRSlow: 'slow',
+        DRTransformationCC: 'transformed', DRKnockback: 'knockback', DRForcedMovement: 'forcedmovement',
+      };
+      const ccType = map[drType];
+      if (!ccType) continue;
+      const value = clampNum(num(sdr.value, 0.3), 0, rules.ccDiminishing.maxReduction);
+      const targets = this.resolveTargets(sdr.target ?? node.target ?? 'friendall', ctx, node);
+      for (const target of targets) {
+        if (!target.alive) continue;
+        if (!this.evalNodeConditions(sdr, ctx, target)) continue;
+        const st = this.ccState(target.id + ':' + ccType);
+        st.reduction = value;
+        st.lastEnd = this.time;
+      }
+    }
+
     for (const entry of arr(node.applyspell)) {
       if (!entry || typeof entry !== 'object' || !entry.spell) continue;
-      if (!this.evalNodeConditions(entry, ctx)) continue;
       const child = spells[entry.spell];
       if (!child) continue;
       const et = String(entry.target ?? 'self');
       const side = this.sideFromTarget(et);
+      const radius = num(entry.effectarearadius, 0);
+      const hasCond = Object.keys(entry).some((k) => k.startsWith('If') || k === 'not' || k === 'or' || k === 'and');
+      if (radius <= 0 && !this.evalNodeConditions(entry, ctx)) continue;
       let areaTargets: UnitState[] | undefined;
       let center = ctx.targetPos ?? caster.pos;
-      const radius = num(entry.effectarearadius, 0);
       if (radius > 0) {
         if (et === 'self' || et === 'Caster') center = caster.pos;
         else if (ctx.targetUnit && (et.includes('target') || et.startsWith('friend') || et.startsWith('enemy'))) center = ctx.targetUnit.pos;
         const realSide: 'enemy' | 'ally' | 'all' = side;
         areaTargets = this.circleTargets(center, radius, realSide, caster);
+        if (hasCond) {
+          areaTargets = areaTargets.filter((cand) => this.evalNodeConditions(entry, { ...ctx, targetUnit: cand, targetPos: cand.pos }, cand));
+        }
         const mt = maxTargetsOf(entry);
         if (areaTargets.length > mt) areaTargets = areaTargets.slice(0, mt);
+        if (!areaTargets.length) continue;
       } else if (et !== 'self' && et !== 'Caster') {
         areaTargets = ctx.areaTargets;
       } else {
@@ -2707,6 +3379,7 @@ export class World {
       moveSpeed: boss.moveSpeed, cooldownReduction: 0, castTimeReduction: 0, energyCostReduction: 0,
       healingDealtBonus: 0, healingReceivedBonus: 0, physicalAttackBonus: 0, magicAttackBonus: 0,
       physicalAbilityBonus: 0, magicAbilityBonus: 0, bonusDefensePvP: 0, bonusDamagePvP: 0,
+      bonusDefensePvE: 0, bonusDamagePvE: 0, bonusCcDurationPvE: 0, bonusCcResistancePvP: 0, bonusCcResistancePvE: 0,
       bonusCcDurationPvP: 0, focusFirePenetration: 0, clothPenetration: 0, armorClass: 'none' as const,
       averageItemPower: boss.tier * 100, itemPowerWeapon: boss.tier * 100, abilityPowerWeapon: boss.abilityPower,
     };
@@ -2731,6 +3404,7 @@ export class World {
       id, team, isBoss: true, bossId: boss.id, bossScale: { hp: spec.hpScale, dmg: spec.dmgScale },
       bossPhase: 1, bossPhaseName: 'Fase inicial',
       behaviorMode: 'manual', behaviorProfileId: 'boss', behaviorProfileName: 'Jefe',
+      storedTargets: {},
       squadId: '1', anchor: defaultAnchor(),
       displayName: (team === 0 ? 'Azul · ' : 'Rojo · ') + boss.name.es,
       build: syntheticBuild, stats: stats as any, hp, energy: 99999, alive: true, pos: { ...pos },
@@ -2780,7 +3454,7 @@ export class World {
       if (st.kind === 'dot' && st.dot && unit.alive) {
         while (st.dot.remainingTicks > 0 && this.time + 1e-6 >= st.dot.nextTick) {
           const attacker = attackerFor(st.dot.sourceUnitId);
-          this.dealDamage(attacker, unit, st.dot.amount, st.dot.dtype, { spellId: st.dot.sourceSpellId, spellName: st.dot.sourceSpellName, isDot: true });
+          this.dealDamage(attacker, unit, st.dot.amount, st.dot.dtype, { spellId: st.dot.sourceSpellId, spellName: st.dot.sourceSpellName, isDot: true, ignoreBonus: (st.dot as any).ignoreBonus === true });
           st.dot.remainingTicks -= 1;
           st.dot.nextTick += st.dot.interval;
           if (!unit.alive) break;
@@ -2839,17 +3513,17 @@ export class World {
     const casting = unit.casting;
     if (!casting) return false;
     // Si la unidad se desplaza (empuje, tirón, arrastre, teletransporte…) durante un
-    // casteo o una canalización, la habilidad se interrumpe igual que al moverse.
-    if (casting.startPos && dist(unit.pos, casting.startPos) > 0.08) {
-      this.interruptCasting(unit, 'movimiento');
+    // casteo o una canalización sin movimiento permitido, la habilidad se interrumpe igual que al moverse.
+    if (!(casting.channel && casting.allowMovement) && casting.startPos && dist(unit.pos, casting.startPos) > 0.08) {
+      this.interruptCasting(unit, 'movimiento', 'interrupt');
       return false;
     }
-    if (this.isStunned(unit)) {
-      this.interruptCasting(unit, 'aturdimiento');
+    if (this.isStunned(unit) && !casting.castWhileStunned) {
+      this.interruptCasting(unit, 'aturdimiento', 'interrupt');
       return false;
     }
-    if (this.isSilenced(unit)) {
-      this.interruptCasting(unit, 'silencio');
+    if (this.isSilenced(unit) && !casting.castWhileSilenced) {
+      this.interruptCasting(unit, 'silencio', 'interrupt');
       return false;
     }
     if (casting.channel) {
@@ -2866,8 +3540,11 @@ export class World {
         if (!unit.alive) return false;
       }
       ch.timer = Math.max(0, startedAt + ch.initial + ch.tickIndex * ch.interval - this.time);
-      if (ch.remainingTicks <= 0 || casting.remaining <= 1e-6) unit.casting = null;
-      return true;
+      if (unit.casting === casting && (ch.remainingTicks <= 0 || casting.remaining <= 1e-6)) {
+        unit.casting = null;
+        this.finishChannel(unit, casting, 'complete');
+      }
+      return unit.casting === casting;
     }
     casting.remaining -= dt;
     if (casting.remaining <= 1e-6) {
@@ -2878,6 +3555,40 @@ export class World {
       if (sp) this.beginSpell(unit, c.abilityKey, c.source, sp, target, c.targetPos ?? unit.pos, c.dir ?? unit.facing);
     }
     return true;
+  }
+
+  /** Avanza los seguimientos `castspellafterdistancemoved`: rastros de Combustión/Paseo congelado/Suelo putrefacto
+   *  y el disparo de Imagen posterior al alejarse demasiado. */
+  private updateMovingSpells(dt: number): void {
+    for (const owner of this.units) {
+      const list = owner.movingSpells;
+      if (!list || !list.length) continue;
+      if (!owner.alive) { owner.movingSpells = []; continue; }
+      const keep: MovingSpellState[] = [];
+      for (const tr of list) {
+        tr.remaining -= dt;
+        if (tr.remaining <= 0) continue;
+        const caster = this.get(tr.casterId);
+        if (!caster || !caster.alive) continue;
+        const stepDist = dist(owner.pos, tr.lastPos);
+        tr.lastPos = { x: owner.pos.x, y: owner.pos.y };
+        tr.moved += stepDist;
+        tr.sinceLast += dt;
+        const byDistance = tr.threshold > 0 && tr.moved >= tr.threshold - 1e-6;
+        const byFallback = tr.fallback > 0 && tr.sinceLast >= tr.fallback - 1e-6;
+        if (byDistance || byFallback) {
+          tr.moved = 0;
+          tr.sinceLast = 0;
+          const child = spells[tr.spellId];
+          if (child && owner.alive && caster.alive) {
+            const dir = len(owner.facing) > 0.01 ? owner.facing : caster.facing;
+            this.beginSpell(caster, undefined, tr.source, child, owner, { ...owner.pos }, dir, { triggerPassives: false });
+          }
+        }
+        if (tr.remaining > 0) keep.push(tr);
+      }
+      owner.movingSpells = keep;
+    }
   }
 
   // ── Análisis: línea de tiempo, eventos y mapa de calor ──────────────────
@@ -3202,13 +3913,14 @@ export class World {
         if (this.time >= unit.form.until - 1e-6) this.revertTransformation(unit);
       }
       if (unit.autoAttackCooldown > 0) unit.autoAttackCooldown = Math.max(0, unit.autoAttackCooldown - dt);
-      unit.energy = Math.min(unit.stats.maxEnergy, unit.energy + unit.stats.energyRegen * dt);
+      unit.energy = Math.min(unit.stats.maxEnergy, unit.energy + this.getEnergyRegen(unit) * dt);
       if (!this.hasStatus(unit, (s) => s.kind === 'dot')) unit.hp = Math.min(this.effectiveMaxHealth(unit), unit.hp + unit.stats.healthRegen * dt);
       this.updateStatuses(unit, dt);
       if (!unit.alive) continue;
       const busy = this.updateCasting(unit, dt);
-      if (!busy) this.updateOrders(unit, dt);
+      if (!busy || !!(unit.casting && unit.casting.channel && unit.casting.allowMovement)) this.updateOrders(unit, dt);
     }
+    this.updateMovingSpells(dt);
     this.updateSquadTactics();
     if (this.links.length) {
       this.links = this.links.filter((l) => this.time <= l.expiresAt && this.get(l.aId)?.alive && this.get(l.bId)?.alive);
@@ -3289,6 +4001,22 @@ export class World {
   }
 
   private updateOrders(unit: UnitState, dt: number): void {
+    // Canalización con movimiento permitido (showmustgoon, Torbellino, Rayo sagrado…):
+    // solo se permite desplazarse; no ataca ni lanza otras habilidades hasta terminarla.
+    if (unit.casting) {
+      if (unit.casting.allowMovement && unit.casting.channel && (unit.order === 'move' || unit.order === 'attackMove') && unit.moveTarget) {
+        if (this.isStunned(unit) || !this.canMoveNow(unit)) return;
+        const dest = unit.moveTarget;
+        if (this.moveToward(unit, dest, 0.12)) {
+          unit.moveTarget = null;
+          unit.order = 'idle';
+          unit.navPath = null;
+          unit.navTarget = null;
+          unit.navIndex = 0;
+        }
+      }
+      return;
+    }
     // Si terminó (o se interrumpió) un lanzamiento encolado, continúa con la cola.
     if (unit.queuedCastPending && !unit.casting) {
       unit.queuedCastPending = false;
@@ -3372,7 +4100,26 @@ export class World {
     const amount = unit.stats.attackDamage;
     unit.autoAttackCooldown = 1 / this.getAttackSpeed(unit);
     const from = { ...unit.pos };
-    this.dealDamage(unit, target, amount, dtype, { isAuto: true, spellId: 'AUTO', spellName: 'ataque básico' });
+    // Atacar rompe la invisibilidad si el efecto lo indica (attackingbreakseffect).
+    this.breakStatusesOnAction(unit, 'breakOnAttack');
+    const dealt = this.dealDamage(unit, target, amount, dtype, { isAuto: true, spellId: 'AUTO', spellName: 'ataque básico' });
+    if (dealt > 0 && unit.alive) {
+      // Pasivas de robo de vida en autoataque (Drenar sangre de armas): curan un % del daño hecho.
+      for (const passive of unit.passives) {
+        const pspell = spells[passive.spellId];
+        const nodes = arr(pspell?.healonhitpassive);
+        for (const h of nodes) {
+          if (!h || typeof h !== 'object') continue;
+          const dtypeFilter = String(h.damagetype ?? 'autoattack');
+          if (dtypeFilter !== 'autoattack' && dtypeFilter !== 'any') continue;
+          const chance = num(h.chance, 1);
+          if (chance < 1 && !this.rng.chance(chance)) continue;
+          const percent = Math.max(0, num(h.percentage, 0));
+          if (percent <= 0) continue;
+          this.healUnit(unit, unit, dealt * percent, { spellName: pspell?.name.es ?? 'Drenar sangre', isAbility: false, skipModifiers: h.usehealingmodifiers === 'false' || h.usehealingmodifiers === false });
+        }
+      }
+    }
     if (target.alive) {
       if (unit.stats.attackType === 'melee') {
         this.oval('line', from, 0.14, { length: dist(from, target.pos), angle: Math.atan2(target.pos.y - from.y, target.pos.x - from.x), width: 0.22, color: this.teamColor(unit.team) });
@@ -3393,31 +4140,62 @@ export class World {
     unit.spellCharges[spellId] = cur;
   }
 
-  triggerEventPassives(owner: UnitState, eventName: string, target?: UnitState): void {
-    for (const passive of owner.passives) {
-      const pspell = spells[passive.spellId];
-      if (!pspell) continue;
-      for (const ev of arr(pspell.applyeffectoneventpassive)) {
-        if (!ev || typeof ev !== 'object') continue;
-        if (String(ev.event ?? '') !== eventName) continue;
-        const chance = num(ev.chance, 1);
-        if (chance < 1 && !this.rng.chance(chance)) continue;
-        const child = spells[ev.spell];
-        if (!child) continue;
-        const ate = String(ev.applyeffecttarget ?? ev.target ?? 'self');
-        if (ate === 'self' && child.dummy && !child.applyspell && !child.directattributechange && !child.buffovertime && !child.attributechangeovertime && !arr(child.stun).length && !arr(child.knockback).length) {
-          const max = Math.max(1, num(child.maxcharges, 20) || 20);
-          this.addCharge(owner, child.uniquename, num(ev.count, 1) || 1, max);
-          continue;
+  triggerEventPassives(owner: UnitState, eventName: string, target?: UnitState, meta?: { abilityKey?: AbilityKey; spell?: RawSpell }): void {
+    if (!owner.alive || this.passiveDepth >= 3) return;
+    const slotFor = (key: AbilityKey | undefined): string => {
+      if (key === 'q') return 'mainhand1';
+      if (key === 'w') return 'mainhand2';
+      if (key === 'e') return 'offhandormainhand3';
+      return key ?? '';
+    };
+    this.passiveDepth += 1;
+    try {
+      for (const passive of owner.passives) {
+        const pspell = spells[passive.spellId];
+        if (!pspell) continue;
+        for (const ev of arr(pspell.applyeffectoneventpassive)) {
+          if (!ev || typeof ev !== 'object') continue;
+          if (String(ev.event ?? '') !== eventName) continue;
+          if (ev.castfinishedslot && slotFor(meta?.abilityKey) !== String(ev.castfinishedslot)) continue;
+          const chance = num(ev.chance, 1);
+          const child = spells[ev.spell];
+          if (!child) continue;
+          const childTargetInitial = target && target.alive ? target : owner;
+          const ctx: ExecCtx = {
+            caster: owner, source: passive.source, rootSpellId: passive.spellId, rootName: pspell.name.es,
+            targetUnit: childTargetInitial, targetPos: childTargetInitial.pos,
+            dir: norm(sub(childTargetInitial.pos, owner.pos)), depth: 0, abilityKey: meta?.abilityKey,
+          };
+          if (!this.evalNodeConditions(ev, ctx, childTargetInitial)) continue;
+          if (chance < 1 && !this.rng.chance(chance)) continue;
+          const ate = String(ev.applyeffecttarget ?? ev.target ?? 'self');
+          if (ate === 'self' && child.dummy && !child.applyspell && !child.directattributechange && !child.buffovertime && !child.attributechangeovertime && !arr(child.stun).length && !arr(child.knockback).length) {
+            const max = Math.max(1, num(child.maxcharges, 20) || 20);
+            const dur = Math.max(0.1, num(child.dummy?.time, 15) || 15);
+            this.addStatus(owner, owner, passive.source, {
+              kind: 'dummy', spellId: child.uniquename, spellName: child.name?.es ?? child.uniquename,
+              category: String(child.category ?? 'instant'), duration: dur, maxStacks: max, stacks: num(ev.count, 1) || 1,
+            });
+            continue;
+          }
+          let childTarget: UnitState | undefined;
+          let childPos: Vec2 | undefined;
+          if (ate === 'self' || ate === 'originalcaster') childTarget = owner;
+          else if (ate === 'enemy' || ate === 'target' || ate === 'eventtarget' || ate === 'groundatenemy') childTarget = target && target.alive ? target : undefined;
+          else if (ate === 'SpellTarget') childTarget = target && target.alive ? target : owner;
+          else childTarget = target && target.alive ? target : owner;
+          if (!childTarget) continue;
+          childPos = childTarget.pos;
+          const childCtx: ExecCtx = {
+            caster: owner, source: passive.source, rootSpellId: passive.spellId, rootName: pspell.name.es,
+            targetUnit: childTarget, targetPos: { ...childPos }, dir: norm(sub(childTarget.pos, owner.pos)), depth: 0,
+            abilityKey: meta?.abilityKey,
+          };
+          this.executeNodeEffects(child, childCtx, 0, { skipDelivery: false });
         }
-        const childTarget = ate === 'self' ? owner : target;
-        if (!childTarget) continue;
-        const ctx: ExecCtx = {
-          caster: owner, source: passive.source, rootSpellId: passive.spellId, rootName: pspell.name.es,
-          targetUnit: childTarget, targetPos: childTarget.pos, dir: norm(sub(childTarget.pos, owner.pos)), depth: 0,
-        };
-        this.executeNodeEffects(child, ctx, 0, { skipDelivery: false });
       }
+    } finally {
+      this.passiveDepth -= 1;
     }
   }
 
@@ -3436,8 +4214,8 @@ export class World {
           delta = { x: Math.cos(ang), y: Math.sin(ang) };
           d = 1;
         }
-        const aMoves = !a.casting;
-        const bMoves = !b.casting;
+        const aMoves = !a.casting || !!(a.casting.channel && a.casting.allowMovement);
+        const bMoves = !b.casting || !!(b.casting.channel && b.casting.allowMovement);
         if (!aMoves && !bMoves) continue;
         const push = (min - d) * (aMoves && bMoves ? 0.5 : 1);
         const n = { x: delta.x / (Math.hypot(delta.x, delta.y) || 1), y: delta.y / (Math.hypot(delta.x, delta.y) || 1) };
@@ -3446,7 +4224,7 @@ export class World {
       }
     }
     for (const u of alive) {
-      if (u.casting) continue; // una unidad que castea/canaliza no se desplaza por separación
+      if (u.casting && !(u.casting.channel && u.casting.allowMovement)) continue; // casteo/canalización estática: no se desplaza por separación
       let p = u.pos;
       for (const o of this.map.obstacles) {
         const d = dist(p, o);

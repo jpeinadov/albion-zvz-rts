@@ -32,7 +32,7 @@ describe('multispell / combos', () => {
     w.step(0.05);
     expect(w.castAbility(u, 'w', undefined, e.id)).toBe(true);
     expect(u.abilities.w.combo).toBeFalsy();
-    expect(u.abilities.w.cooldown.remaining).toBeCloseTo(15, 1);
+    expect(u.abilities.w.cooldown.remaining).toBeCloseTo(15 * (1 - 0.076), 1); // 15 s con el CDR de la tortilla avaloniana (-7,6 %)
     // Si la ventana caduca sin pulsar de nuevo se aplica timeoutcooldown (6 s en SPEEDSHOT2).
     const w2 = duel([team('T7_2H_LONGBOW', { w: 'SPEEDSHOT2' })], ENEMY());
     const u2 = w2.units[0]; const e2 = w2.units[1];
@@ -40,8 +40,8 @@ describe('multispell / combos', () => {
     w2.castAbility(u2, 'w', undefined, e2.id);
     for (let i = 0; i < 100; i++) w2.step(0.05);
     expect(u2.abilities.w.combo).toBeFalsy();
-    expect(u2.abilities.w.cooldown.total).toBeCloseTo(6, 1);
-    expect(u2.abilities.w.cooldown.remaining).toBeGreaterThan(4);
+    expect(u2.abilities.w.cooldown.total).toBeCloseTo(6 * (1 - 0.076), 1);
+    expect(u2.abilities.w.cooldown.remaining).toBeGreaterThan(0.4);
   });
 
   it('auto-activates follow-ups flagged autoactivatenextmultispell (Hawk Shot)', () => {

@@ -62,6 +62,8 @@ function applyBuffList(stats: DerivedStats, buffs: any[], source: SpellSource): 
   let energyPct = 0;
   let movePct = 0;
   let haste = 0;
+  let rangePct = 0;
+  let energyRegenPct = 0;
   for (const b of buffs) {
     if (!b || typeof b !== 'object') continue;
     const type = String(b.type ?? '');
@@ -79,13 +81,20 @@ function applyBuffList(stats: DerivedStats, buffs: any[], source: SpellSource): 
     else if (type === 'physicalspelldamagebonus') stats.physicalAbilityBonus += value;
     else if (type === 'magicspelldamagebonus') stats.magicAbilityBonus += value;
     else if (type === 'bonusdefensevsplayers') stats.bonusDefensePvP += value;
+    else if (type === 'bonusdefensevsmobs') stats.bonusDefensePvE += value;
     else if (type === 'bonusdamagevsplayers') stats.bonusDamagePvP += value;
+    else if (type === 'bonusdamagevsmobs') stats.bonusDamagePvE += value;
     else if (type === 'bonusccdurationvsplayers') stats.bonusCcDurationPvP += value;
+    else if (type === 'bonusccdurationvsmobs') stats.bonusCcDurationPvE += value;
+    else if (type === 'bonusccrvsplayers') stats.bonusCcResistancePvP += value;
+    else if (type === 'bonusccrvsmobs') stats.bonusCcResistancePvE += value;
     else if (type === 'healbonus') stats.healingDealtBonus += value;
     else if (type === 'healmodifier') stats.healingReceivedBonus += value;
     else if (type === 'hitpointsmaxbonus') healthPct += value;
     else if (type === 'energymaxbonus') energyPct += value;
     else if (type === 'attackspeedbonus') haste += value;
+    else if (type === 'attackrangebonus') rangePct += value;
+    else if (type === 'energyregenerationbonus') energyRegenPct += value;
     else if (type === 'magiccooldownreduction') stats.cooldownReduction += value;
     else if (type === 'magiccasttimereduction') stats.castTimeReduction += value;
     else if (type === 'energycostreduction') stats.energyCostReduction += value;
@@ -94,6 +103,8 @@ function applyBuffList(stats: DerivedStats, buffs: any[], source: SpellSource): 
   if (energyPct) stats.maxEnergy *= 1 + energyPct;
   stats.moveSpeed *= 1 + movePct;
   stats.attackSpeed *= 1 + Math.max(-0.95, haste);
+  if (rangePct) stats.attackRange *= Math.max(0.1, 1 + rangePct);
+  if (energyRegenPct) stats.energyRegen *= Math.max(0, 1 + energyRegenPct);
 }
 
 function emptyStats(): DerivedStats {
@@ -103,7 +114,9 @@ function emptyStats(): DerivedStats {
     attackRange: 0, attackType: 'melee', moveSpeed: BASE_MOVE_SPEED, cooldownReduction: 0,
     castTimeReduction: 0, energyCostReduction: 0, healingDealtBonus: 0, healingReceivedBonus: 0,
     physicalAttackBonus: 0, magicAttackBonus: 0, physicalAbilityBonus: 0, magicAbilityBonus: 0,
-    bonusDefensePvP: 0, bonusDamagePvP: 0, bonusCcDurationPvP: 0, focusFirePenetration: 0,
+    bonusDefensePvP: 0, bonusDamagePvP: 0, bonusCcDurationPvP: 0,
+    bonusDefensePvE: 0, bonusDamagePvE: 0, bonusCcDurationPvE: 0, bonusCcResistancePvP: 0, bonusCcResistancePvE: 0,
+    focusFirePenetration: 0,
     clothPenetration: 0, armorClass: 'none', averageItemPower: 0, itemPowerWeapon: 1000,
     abilityPowerWeapon: 100,
   };
@@ -204,6 +217,8 @@ export function computeBuildStats(build: Build): BuiltLoadout {
   stats.averageItemPower = ipCount ? ipSum / ipCount : wip;
   const baseHpForRegen = stats.maxHealth;
   const baseEnForRegen = stats.maxEnergy;
+  stats.healthRegen = baseHpForRegen * 0.01 * (1 + hpRegenPct);
+  stats.energyRegen = baseEnForRegen * 0.0125 * (1 + enRegenPct);
 
   const sourceFor = (item: { id: string; stats: { itempower?: number; abilitypower?: number } }, slot: SpellSource['slot']): SpellSource => {
     const ip = num(item.stats.itempower, 1000);
@@ -245,8 +260,6 @@ export function computeBuildStats(build: Build): BuiltLoadout {
   if (shoes) addPassive(build.abilities.shoesPassive, sourceFor(shoes, 'shoes'));
   if (cape) addPassive(cape.crafts?.passive?.[0], sourceFor(cape, 'shoes'));
 
-  stats.healthRegen = baseHpForRegen * 0.01 * (1 + hpRegenPct);
-  stats.energyRegen = baseEnForRegen * 0.0125 * (1 + enRegenPct);
   stats.cooldownReduction = Math.max(-0.9, Math.min(0.95, stats.cooldownReduction));
   stats.castTimeReduction = Math.max(0, Math.min(0.95, stats.castTimeReduction));
   stats.energyCostReduction = Math.max(0, Math.min(0.95, stats.energyCostReduction));

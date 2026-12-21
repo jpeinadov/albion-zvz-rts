@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.7.1** (motor T7 con fidelidad al cliente, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.8.0** (motor T7 con fidelidad al cliente auditada: 1656/1831 hechizos fieles y 473/503 seleccionables, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -43,6 +43,13 @@ Estado de partida: **v0.7.1** (motor T7 con fidelidad al cliente, PvE/PvP, onlin
 3. **Sprint C (análisis avanzado + contenido)** — ✅ **completado**: timeline sincronizada con replay y heatmap, comparador A/B estadístico con informe exportable, dos mapas nuevos y modos de objetivo (Captura de puntos y Reliquia), y jefes con fases.
 4. **Sprint D (automatización y simulación programable)** — ✅ **completado**: autopiloto táctico determinista por unidad activado por defecto, perfiles por rol y personalizados con reglas avanzadas, intervención Auto/Manual en caliente, perfiles guardados con equipos, y soporte en tiempo real, turnos, PvP online, replays y comparador.
 5. **Sprint E (escuadrones y kiteo coordinado)** — ✅ **completado**: escuadrones 1–4 con centro/líder propios, ancla «mantenerse cerca de X» (escuadrón, unidad o punto con radio y reserva por tanque/sanador/centro), ciclo determinista Cargar → Retirar/Reagrupar → Cargar por cooldowns de habilidades clave, métricas `selfCoreReadyPct`/`squadReadyPct`/`anchorDist`, HUD y visualización del círculo de reagrupamiento, y batalla de ejemplo 20v20 guiada en portada.
+6. **Sprint F (auditoría de habilidades y fidelidad)** — ✅ **completado**: revisión de los 1831 hechizos alcanzables y corrección de enfriamientos (`resetcooldowns`), casteo bajo CC, condiciones compuestas, pasivas/eventos, flags de CC, knockback/pull por distancia, curación/drenaje, estadísticas PvE/PvP, tipos de daño, DoT relativos, cadenas, objetivos guardados, canalizaciones con movimiento/coste por pulso/endeffect, rastros por distancia (`castspellafterdistancemoved`), `removeeffectoneventactive`, `setcrowdcontroldiminishingreturns`, auras e invisibilidad básica; 1656 fieles / 51 adaptados / 0 limitados (473/30 seleccionables).
+
+### Estado del Sprint F
+
+- [x] Intérprete de hechizos ampliado en `src/engine/world.ts` y clasificador actualizado en `scripts/build-data.mjs`; dataset recompilado con **1656 hechizos fieles, 51 adaptados, 0 limitados y 124 no soportados** de 1831 (503 seleccionables: 473/30).
+- [x] 12 tests nuevos en `tests/abilities-audit.test.ts` (reset de cooldowns, castable under CC, `cannotreceivehealing`, flags de CC y sueño, pasivas/eventos/capas, drenaje de vida, auras, invisibilidad, cadenas, objetivos guardados, knockback por distancia, Martlock, bonus PvE y alcance multiplicativo, canalizaciones, rastros de movimiento, Protección arcana y DR de limpieza); total actual **157 tests en 21 archivos**.
+- [x] `docs/FIDELITY.md` con la auditoría completa, cobertura y limitaciones residuales; documentación y ficha de datos actualizadas.
 
 ### Estado del Sprint E
 

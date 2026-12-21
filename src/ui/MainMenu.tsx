@@ -221,7 +221,7 @@ function DataInfoModal({ onClose }: { onClose: () => void }) {
             <div className="coverage-list">
               {levels.map(([k, label, desc]) => <div key={k}><SupportBadge level={k} /> <span>{support.spells[k]} hechizos · {desc}</span></div>)}
             </div>
-            <p className="muted">Los combos multispell, los eventos activos, las habilidades especiales (Resurrección, Triple patada, Furia del Cielo, Enlace de almas) y las 8 formas de cambiaformas se ejecutan en el intérprete. Lo que queda como «Adaptado» son aproximaciones de canalizaciones/auras/cadenas poco frecuentes; ninguna habilidad seleccionable es «No soportada».</p>
+            <p className="muted">Los combos multispell, los eventos activos y pasivos, los enfriamientos reiniciables, el casteo bajo CC, los knockbacks/pulls por distancia, las canalizaciones con movimiento y coste por pulso, los rastros por distancia, las cadenas, los objetivos guardados, las auras, la invisibilidad básica y las 8 formas de cambiaformas se ejecutan en el intérprete. La auditoría actual deja 1656 hechizos fieles, 51 adaptados (30 seleccionables: 25 auras sin salida exacta e invisibilidad sin distinción jugadores/mobs) y 0 limitados; ninguna habilidad seleccionable es «No soportada».</p>
           </section>
           <section>
             <h3>Reglas extraídas y fórmulas</h3>

@@ -61,7 +61,18 @@ describe('turn-based (WEGO) local flow', () => {
     let guard = 0;
     while (!w.result && guard < 4000) { normal.tick(); easy.tick(); w.step(0.05); guard++; }
     expect(w.result).toBeTruthy();
-    expect(w.units.filter((u) => u.team === 1).every((u) => u.statsTotals.healingDone === 0)).toBe(true);
+    // La IA fácil no lanza habilidades activas (sí puede curarse por pasivas de autoataque, p. ej. Drenar sangre).
+    const activeSpellIds = new Set<string>();
+    for (const u of w.units.filter((x) => x.team === 1)) {
+      for (const k of ['q', 'w', 'e', 'head', 'armor', 'shoes', 'potion'] as const) {
+        const sid = u.abilities[k]?.spellId;
+        if (sid) activeSpellIds.add(sid);
+        const next = u.abilities[k]?.combo?.nextSpellId;
+        if (next) activeSpellIds.add(next);
+      }
+    }
+    expect(w.units.filter((u) => u.team === 1).every((u) =>
+      Object.values(u.statsTotals.bySpell).every((s) => !activeSpellIds.has(s.spellId) || s.casts === 0))).toBe(true);
     // Normal AI should win the vast majority; this seed is deterministic.
     expect(w.result!.winner).toBe(0);
   });

@@ -4,7 +4,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 
 **Enlaces rápidos:** [Demo en GitHub Pages](https://jpeinadov.github.io/albion-zvz-rts/) · [Descargas / Releases](https://github.com/jpeinadov/albion-zvz-rts/releases) · [Manual de usuario](docs/MANUAL.md) · [Guía del autopiloto](docs/AUTOPILOT.md) · [Historial de cambios](CHANGELOG.md)
 
-**Última release:** [`v0.7.1`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.7.1) — vida de escuadrones azul/rojo simultánea en la barra superior y repliegue de kiteo más corto y estable.
+**Última release:** [`v0.8.0`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.8.0) — auditoría completa de habilidades: enfriamientos, casteo bajo CC, pasivas/eventos, flags de CC, curación/drenaje, cadenas, objetivos guardados, canalizaciones con movimiento y coste por pulso, rastros por distancia, Protección arcana y limpiezas; 1656 hechizos fieles de 1831 (473 de 503 seleccionables).
 
 > Demo estática sin PvP online. Para jugar online, descarga un paquete portable o ejecuta el servidor local.
 
@@ -12,7 +12,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 
 ## Qué puedes hacer
 
-- **Batallas ZvZ 5v5, 10v10 y 20v20** con 137 armas T7, 18 secundarias, cascos, petos, botas, capas, pociones, comidas y 1831 hechizos reales.
+- **Batallas ZvZ 5v5, 10v10 y 20v20** con 137 armas T7, 18 secundarias, cascos, petos, botas, capas, pociones, comidas y 1831 hechizos reales (1656 fieles y 51 adaptados documentados; 473/30 entre los 503 seleccionables).
 - **Encuentros PvE** contra 8 jefes T8 en 1vBoss, 5vBoss, 10vBoss y 20vBoss, con habilidades reales y fases al 70 % y 35 % de vida.
 - **Autopiloto táctico por unidad**: activado por defecto, con perfiles por rol (tanque, sanador, DPS distancia, DPS melee, soporte), perfiles personalizados con reglas avanzadas, intervención manual en cualquier momento y cambio de perfil en caliente. [Cómo configurarlo →](docs/AUTOPILOT.md)
 - **Escuadrones y kiteo coordinado**: divide el equipo en hasta 4 escuadrones con centro/líder propios, anclas «mantenerse cerca de X» (centro del escuadrón, unidad concreta o punto fijo) y ciclo automático **Cargar → Retirar/Reagrupar → Cargar** según los cooldowns de las habilidades clave. Incluye la batalla de ejemplo guiada **20v20 · Kiteo en escuadrones**. [Ver ejemplo →](docs/examples/squads-example.json)
@@ -99,7 +99,7 @@ El manual también está dentro de la app: botón **Manual de instrucciones** en
 ## Desarrollo y validación
 
 ```bash
-npm run validate      # dataset + TypeScript + 145 tests + build
+npm run validate      # dataset + TypeScript + 157 tests + build
 npm run sim:check     # batería estricta de batallas y balance
 npm start &           # servidor de producción en :8877
 npm run e2e:local && npm run e2e:features && npm run e2e:turns && npm run e2e:online

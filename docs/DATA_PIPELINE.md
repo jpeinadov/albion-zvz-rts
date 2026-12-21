@@ -48,7 +48,7 @@
 - que hay 8 jefes T8 con al menos 4 habilidades, nombres ES, icono local en `public/bosses/` y hechizos existentes;
 - que hay 8 transformaciones con estadísticas, Q/E y hechizos existentes, y que cada bastón referencia una transformación válida;
 - que no hay IDs duplicados;
-- que el cierre de hechizos supera los 1000 elementos y la cobertura fiel supera 500 (actualmente 1831 hechizos, 1562 fieles, 0 limitados);
+- que el cierre de hechizos supera los 1000 elementos y la cobertura fiel supera 500 (actualmente 1831 hechizos, 1656 fieles, 51 adaptados, 0 limitados);
 - que no hay errores del compilador;
 - si `data/raw/` está presente, que sus hashes coinciden con el lock.
 

@@ -519,7 +519,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
     const sp = getSpell(world.currentSpellId(ref, key));
     if (!ab || !sp) return;
     const tk = targetKind(sp);
-    if (tk === 'self') {
+    if (tk === 'self' || String(sp.target ?? '') === 'storedtarget') {
       issueCommand({ type: 'cast', unitIds: ids, abilityKey: key, pos: ref.pos, targetUnitId: ref.id, ...(queue ? { queue: true } : {}) });
       setAim(null);
       return;
