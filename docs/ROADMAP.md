@@ -1,6 +1,6 @@
 # Próximos pasos — Roadmap de producto
 
-Estado de partida: **v0.8.0** (motor T7 con fidelidad al cliente auditada: 1656/1831 hechizos fieles y 473/503 seleccionables, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
+Estado de partida: **v0.9.0** (motor T7 con fidelidad al cliente auditada: 1656/1831 hechizos fieles y 473/503 seleccionables, PvE/PvP, online, vista 2.5D con cámara libre, gráficos y efectos procedurales, resumen de batalla lateral, línea de tiempo con mapa de calor, comparador A/B estadístico, cinco mapas con objetivos de Captura de puntos y Reliquia, jefes con fases, autopiloto táctico programable por unidad con perfiles/reglas avanzadas, escuadrones con ancla y ciclo de kiteo por cooldowns, batalla de ejemplo 20v20 guiada, batallas de ejemplo contra jefes y auditoría de equilibrio de jefes, y demo estática en GitHub Pages). Las propuestas siguientes se agrupan en **usabilidad**, **jugabilidad** y **análisis**, con impacto/esfuerzo orientativos y criterios de aceptación.
 
 ## 1. Usabilidad (corto plazo, bajo riesgo)
 
@@ -44,12 +44,19 @@ Estado de partida: **v0.8.0** (motor T7 con fidelidad al cliente auditada: 1656/
 4. **Sprint D (automatización y simulación programable)** — ✅ **completado**: autopiloto táctico determinista por unidad activado por defecto, perfiles por rol y personalizados con reglas avanzadas, intervención Auto/Manual en caliente, perfiles guardados con equipos, y soporte en tiempo real, turnos, PvP online, replays y comparador.
 5. **Sprint E (escuadrones y kiteo coordinado)** — ✅ **completado**: escuadrones 1–4 con centro/líder propios, ancla «mantenerse cerca de X» (escuadrón, unidad o punto con radio y reserva por tanque/sanador/centro), ciclo determinista Cargar → Retirar/Reagrupar → Cargar por cooldowns de habilidades clave, métricas `selfCoreReadyPct`/`squadReadyPct`/`anchorDist`, HUD y visualización del círculo de reagrupamiento, y batalla de ejemplo 20v20 guiada en portada.
 6. **Sprint F (auditoría de habilidades y fidelidad)** — ✅ **completado**: revisión de los 1831 hechizos alcanzables y corrección de enfriamientos (`resetcooldowns`), casteo bajo CC, condiciones compuestas, pasivas/eventos, flags de CC, knockback/pull por distancia, curación/drenaje, estadísticas PvE/PvP, tipos de daño, DoT relativos, cadenas, objetivos guardados, canalizaciones con movimiento/coste por pulso/endeffect, rastros por distancia (`castspellafterdistancemoved`), `removeeffectoneventactive`, `setcrowdcontroldiminishingreturns`, auras e invisibilidad básica; 1656 fieles / 51 adaptados / 0 limitados (473/30 seleccionables).
+7. **Sprint G (jefes de ejemplo y auditoría de equilibrio)** — ✅ **completado**: 3 batallas de ejemplo contra jefes (Constructor 5vBoss, Caballero de Morgana 10vBoss, Jefe de guerra 20vBoss) con escala de ejemplo declarada en la interfaz, y proceso `npm run sim:boss`/`sim:boss:quick`/`sim:boss:check` + modo Jefes de Pruebas automáticas que clasifica los 32 encuentros (8 jefes × 4 tamaños) en equilibrados / demasiado difíciles / demasiado fáciles / timeouts excesivos, separando victorias por eliminación y timeouts.
 
 ### Estado del Sprint F
 
 - [x] Intérprete de hechizos ampliado en `src/engine/world.ts` y clasificador actualizado en `scripts/build-data.mjs`; dataset recompilado con **1656 hechizos fieles, 51 adaptados, 0 limitados y 124 no soportados** de 1831 (503 seleccionables: 473/30).
-- [x] 12 tests nuevos en `tests/abilities-audit.test.ts` (reset de cooldowns, castable under CC, `cannotreceivehealing`, flags de CC y sueño, pasivas/eventos/capas, drenaje de vida, auras, invisibilidad, cadenas, objetivos guardados, knockback por distancia, Martlock, bonus PvE y alcance multiplicativo, canalizaciones, rastros de movimiento, Protección arcana y DR de limpieza); total actual **157 tests en 21 archivos**.
+- [x] 12 tests nuevos en `tests/abilities-audit.test.ts` (reset de cooldowns, castable under CC, `cannotreceivehealing`, flags de CC y sueño, pasivas/eventos/capas, drenaje de vida, auras, invisibilidad, cadenas, objetivos guardados, knockback por distancia, Martlock, bonus PvE y alcance multiplicativo, canalizaciones, rastros de movimiento, Protección arcana y DR de limpieza); total actual **160 tests en 22 archivos**.
 - [x] `docs/FIDELITY.md` con la auditoría completa, cobertura y limitaciones residuales; documentación y ficha de datos actualizadas.
+
+### Estado del Sprint G
+
+- [x] `runBossBalanceAudit`/`formatBossBalanceReport` en `src/engine/balance.ts`, CLI `scripts/boss-balance.mjs` y modo **Jefes** en `BalanceModal`; soporte de `playerController: 'autopilot'` en `runBattleTest` y métricas `bossHpPct`/`bossAlive`/`bossPhase`.
+- [x] `BOSS_EXAMPLES`/`bossExampleById` en `src/engine/exampleBattles.ts` integrados en el diálogo **Batalla de ejemplo** y en la sala; los 3 ejemplos están verificados como jugables con autopiloto en `tests/boss-examples.test.ts`.
+- [x] Auditoría inicial documentada en `docs/BALANCE.md`: 0/32 encuentros equilibrados con la escala estándar (31 demasiado difíciles, 1 demasiado fácil); `sim:boss` deja el proceso listo para iterar escalas y comprobar mejoras con `--strict`.
 
 ### Estado del Sprint E
 

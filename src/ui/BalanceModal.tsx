@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Download, FlaskConical, Play, ShieldAlert, X } from 'lucide-react';
-import { formatBalanceReport, runBalanceSuite, type BalanceSuiteReport } from '../engine/balance';
+import {
+  formatBalanceReport, formatBossBalanceReport, runBalanceSuite, runBossBalanceAudit,
+  type BalanceSuiteReport, type BossBalanceAuditReport, type BossBalanceVerdict,
+} from '../engine/balance';
 
 const QUICK = {
   battlesPerMatchup: 1, bossBattles: 1, pvpDuration: 60, bossDuration: 60,
@@ -15,18 +18,26 @@ const STANDARD = {
 
 export function BalanceModal({ onClose }: { onClose: () => void }) {
   const [report, setReport] = useState<BalanceSuiteReport | null>(null);
+  const [bossReport, setBossReport] = useState<BossBalanceAuditReport | null>(null);
   const [busy, setBusy] = useState(false);
-  const [scope, setScope] = useState<'quick' | 'standard'>('quick');
+  const [scope, setScope] = useState<'quick' | 'standard' | 'boss'>('quick');
   const [error, setError] = useState<string | null>(null);
 
-  const run = (nextScope: 'quick' | 'standard' = scope) => {
+  const run = (nextScope: 'quick' | 'standard' | 'boss' = scope) => {
     setScope(nextScope);
     setBusy(true);
     setError(null);
     setReport(null);
+    setBossReport(null);
     // Deja pintar el estado "Ejecutando…" antes de la batería síncrona.
     window.setTimeout(() => {
       try {
+        if (nextScope === 'boss') {
+          setBossReport(runBossBalanceAudit({
+            bossSizes: [5, 10, 20], battles: 1, maxDuration: 120, controller: 'autopilot',
+          }));
+          return;
+        }
         const opts = nextScope === 'quick' ? QUICK : STANDARD;
         const result = runBalanceSuite({
           ...opts,
@@ -43,25 +54,34 @@ export function BalanceModal({ onClose }: { onClose: () => void }) {
     }, 40);
   };
 
+  const activeReport = bossReport ?? report;
+  const verdictLabel: Record<BossBalanceVerdict, string> = {
+    balanced: 'Equilibrado',
+    'too-hard': 'Demasiado difícil',
+    'too-easy': 'Demasiado fácil',
+    'timeout-heavy': 'Timeouts excesivos',
+    invalid: 'Inválido',
+  };
+
   const downloadJson = () => {
-    if (!report) return;
+    if (!activeReport) return;
     try {
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
+      const blob = new Blob([JSON.stringify(activeReport, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'albion-zvz-balance-' + Date.now() + '.json';
+      a.href = url; a.download = 'albion-zvz-' + (bossReport ? 'boss-balance-' : 'balance-') + Date.now() + '.json';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch { /* ignore */ }
   };
 
   const downloadText = () => {
-    if (!report) return;
+    if (!activeReport) return;
     try {
-      const blob = new Blob([formatBalanceReport(report)], { type: 'text/plain;charset=utf-8' });
+      const blob = new Blob([bossReport ? formatBossBalanceReport(bossReport) : formatBalanceReport(report!)], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = 'albion-zvz-balance-' + Date.now() + '.txt';
+      a.href = url; a.download = 'albion-zvz-' + (bossReport ? 'boss-balance-' : 'balance-') + Date.now() + '.txt';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     } catch { /* ignore */ }
@@ -82,17 +102,21 @@ export function BalanceModal({ onClose }: { onClose: () => void }) {
             <div className="segmented">
               <button type="button" className={scope === 'quick' ? 'active' : ''} onClick={() => setScope('quick')} disabled={busy}>Rápida (1 semilla · 60 s)</button>
               <button type="button" className={scope === 'standard' ? 'active' : ''} onClick={() => setScope('standard')} disabled={busy}>Estándar (2 semillas · 120 s)</button>
+              <button type="button" className={scope === 'boss' ? 'active' : ''} onClick={() => setScope('boss')} disabled={busy}>Jefes (1 semilla · 120 s)</button>
             </div>
             <button type="button" className="btn primary" disabled={busy} onClick={() => run()}>
-              <Play size={14} /> {busy ? 'Ejecutando…' : 'Ejecutar batería'}
+              <Play size={14} /> {busy ? 'Ejecutando…' : scope === 'boss' ? 'Auditar jefes' : 'Ejecutar batería'}
             </button>
-            <span className="muted small">También disponible por consola: <code>npm run sim</code>, <code>npm run sim:quick</code>, <code>npm run sim:full</code>, <code>npm run sim:check</code>.</span>
+            <span className="muted small">También disponible por consola: <code>npm run sim</code>, <code>npm run sim:quick</code>, <code>npm run sim:full</code>, <code>npm run sim:check</code>, <code>npm run sim:boss</code>.</span>
           </div>
           {error && <div className="notice error">{error}</div>}
           {busy && <div className="balance-running">Simulando batallas… esto puede tardar unos segundos.</div>}
-          {!report && !busy && (
+          {!report && !bossReport && !busy && (
             <div className="muted">
-              Pulsa <strong>Ejecutar batería</strong>. Cada enfrentamiento enfrenta las plantillas ZvZ oficiales (A vs B) con IA normal alternando lados, los 8 jefes en los tamaños indicados y una batalla por turnos; el informe muestra victorias, duración media, daño/curación medios, zonas de aviso generadas, errores y avisos.
+              Pulsa <strong>{scope === 'boss' ? 'Auditar jefes' : 'Ejecutar batería'}</strong>.{' '}
+              {scope === 'boss'
+                ? 'La auditoría de jefes simula los 8 jefes en 5vBoss, 10vBoss y 20vBoss con el equipo recomendado y el autopiloto táctico, separa victorias del jugador, victorias del jefe y timeouts, y marca cada encuentro fuera de la banda objetivo (30–70 % de victorias del jugador y ≤30 % de timeouts).'
+                : 'Cada enfrentamiento enfrenta las plantillas ZvZ oficiales (A vs B) con IA normal alternando lados, los 8 jefes en los tamaños indicados y una batalla por turnos; el informe muestra victorias, duración media, daño/curación medios, zonas de aviso generadas, errores y avisos.'}
             </div>
           )}
           {report && (
@@ -133,9 +157,45 @@ export function BalanceModal({ onClose }: { onClose: () => void }) {
               </div>
             </>
           )}
+          {bossReport && (
+            <>
+              <div className={'balance-summary ' + (bossReport.balanced ? 'ok' : 'bad')}>
+                {bossReport.balanced ? '✓ Encuentros dentro de la banda objetivo' : <><ShieldAlert size={14} /> Encuentros fuera de la banda objetivo</>} · {bossReport.totals.encounters} encuentros · {bossReport.totals.battles} batallas en {(bossReport.durationMs / 1000).toFixed(2)} s · equilibrados {bossReport.totals.balanced} · demasiado difíciles {bossReport.totals.tooHard} · demasiado fáciles {bossReport.totals.tooEasy} · timeouts excesivos {bossReport.totals.timeoutHeavy}
+              </div>
+              <div className="balance-table-wrap">
+                <table className="balance-table">
+                  <thead>
+                    <tr><th>Encuentro</th><th>Bat.</th><th>Jug. / Jefe / Timeout</th><th>% jugador</th><th>Vida jefe</th><th>Dur. media</th><th>Estado</th></tr>
+                  </thead>
+                  <tbody>
+                    {bossReport.encounters.map((e) => (
+                      <tr key={e.id} className={e.verdict === 'balanced' ? 'boss' : 'row-error'} title={e.reasons.join('; ')}>
+                        <td>{e.label}</td>
+                        <td>{e.battles}</td>
+                        <td>{e.playerWins} / {e.bossWins} / {e.timeouts}</td>
+                        <td>{e.playerWinRate} %</td>
+                        <td>{e.avgBossHpPct.toFixed(0)} %</td>
+                        <td>{e.avgDuration.toFixed(1)} s</td>
+                        <td>{verdictLabel[e.verdict]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {bossReport.imbalanceWarnings.length > 0 && (
+                <div className="balance-issues warn"><strong>Avisos de equilibrio</strong><ul>{bossReport.imbalanceWarnings.slice(0, 24).map((w, i) => <li key={i}>{w}</li>)}</ul></div>
+              )}
+              {bossReport.errors.length > 0 && (
+                <div className="balance-issues error"><strong>Errores de funcionamiento</strong><ul>{bossReport.errors.slice(0, 12).map((e, i) => <li key={i}>{e}</li>)}</ul></div>
+              )}
+              <div className="balance-legend muted small">
+                Controlador del equipo jugador: autopiloto táctico (igual que la experiencia por defecto). «Jug.» cuenta solo victorias eliminando al jefe; los timeouts se muestran aparte. Banda objetivo: {bossReport.target.minWinRate}–{bossReport.target.maxWinRate} % de victorias del jugador y ≤{bossReport.target.maxTimeoutRate} % de timeouts. Usa <code>npm run sim:boss -- --battles 5</code> para una auditoría más estable.
+              </div>
+            </>
+          )}
         </div>
         <footer className="modal-footer">
-          {report && (
+          {activeReport && (
             <>
               <button type="button" className="btn ghost small" onClick={downloadJson}><Download size={13} /> Descargar JSON</button>
               <button type="button" className="btn ghost small" onClick={downloadText}><Download size={13} /> Descargar informe</button>

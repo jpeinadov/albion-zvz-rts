@@ -3,6 +3,21 @@
 Todos los cambios relevantes de Albion ZvZ RTS se documentan en este archivo.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa versionado semántico (`MAJOR.MINOR.PATCH`).
 
+## [0.9.0] — 2026-12-22
+
+Batallas de ejemplo contra jefes y proceso reproducible de auditoría de equilibrio de jefes.
+
+### Añadido / mejorado
+- **3 batallas de ejemplo contra jefes** en el diálogo **Batalla de ejemplo** (portada) y accesibles desde la app: **5vBoss · Constructor avaloniano** (Iniciación), **10vBoss · Caballero de Morgana** (Intermedio) y **20vBoss · Jefe de guerra** (Avanzado). Usan el equipo recomendado para su tamaño, el autopiloto táctico por defecto, semilla fija y habilidades/fases reales del jefe; cada tarjeta declara la **escala de ejemplo** de vida/daño aplicada (×0,6/×0,8, ×0,35/×0,25 y ×0,6/×0,7). `BOSS_EXAMPLES`/`bossExampleById` viven en `src/engine/exampleBattles.ts` y los 3 ejemplos están verificados como jugables con victoria por eliminación en `tests/boss-examples.test.ts`.
+- **Auditoría de equilibrio de jefes** (`runBossBalanceAudit`/`formatBossBalanceReport` en `src/engine/balance.ts`): simula cada jefe y tamaño con semillas deterministas, separa **victorias del jugador eliminando al jefe**, **victorias del jefe**, **timeouts** y **empates** (los timeouts ya no cuentan como victorias del jugador), registra `bossHpPct`/`bossAlive`/`bossPhase` por batalla y clasifica cada encuentro como Equilibrado / Demasiado difícil / Demasiado fácil / Timeouts excesivos / Inválido según la banda objetivo (30–70 % de victorias del jugador y ≤30 % de timeouts).
+- **Proceso por consola y CI**: `npm run sim:boss` (8 jefes × 1/5/10/20 × 5 semillas, 240 s, autopiloto, ~11 s), `npm run sim:boss:quick` y `npm run sim:boss:check` (`--strict`: código 1 si algún encuentro queda fuera de la banda). Nuevo `scripts/boss-balance.mjs` con opciones `--battles`, `--duration`, `--bossSizes`, `--bosses`, `--controller`, `--minWin`, `--maxWin`, `--maxTimeout`, `--seed`, `--json`, `--jsonOnly`, `--strict`.
+- **Modo Jefes en Pruebas automáticas**: la interfaz añade el modo **Jefes (1 semilla · 120 s)** + **Auditar jefes**, con tabla de Jug./Jefe/Timeout, % del jugador, vida restante del jefe, duración y estado, más descarga JSON/texto. `runBattleTest` admite `playerController: 'autopilot'` para medir la experiencia por defecto.
+- **Resultado inicial de la auditoría** (documentado en `docs/BALANCE.md`): **0/32 encuentros equilibrados** con la escala estándar (31 demasiado difíciles y 1 demasiado fácil —10vBoss Constructor, 5/5 victorias—; 5 victorias del jugador, 140 del jefe y 15 timeouts en 160 batallas). El proceso deja los casos marcados para iterar escalas/composiciones/IA.
+- **Pruebas**: nuevos `tests/boss-examples.test.ts` (2 tests) y caso de auditoría en `tests/balance.test.ts`; total **160 tests en 22 archivos**. `e2e:features` comprueba el modo Jefes del modal de balance y la apertura de un ejemplo contra jefe.
+
+### Documentación
+- `docs/BALANCE.md` ampliado con el proceso de auditoría de jefes, sus opciones y el resultado inicial; `docs/MANUAL.md`, `src/ui/ManualModal.tsx`, `src/ui/MainMenu.tsx`, `docs/ROADMAP.md`, `docs/FIDELITY.md`, `docs/DEVELOPMENT.md`, `docs/PUBLISHING.md` y `README.md` actualizados con ejemplos, auditoría y contadores (160 tests).
+
 ## [0.8.0] — 2026-12-21
 
 Auditoría completa de habilidades y fidelidad del intérprete de hechizos.

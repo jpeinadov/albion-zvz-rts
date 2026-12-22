@@ -1,7 +1,7 @@
 {
   "name": "albion-zvz-rts",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "Simulador táctico RTS de batallas ZvZ de Albion Online con datos oficiales de ao-bin-dumps",
   "engines": {
@@ -31,6 +31,9 @@
     "sim": "node scripts/balance.mjs",
     "sim:quick": "node scripts/balance.mjs --quick",
     "sim:check": "node scripts/balance.mjs --battles 1 --bossBattles 1 --pvpDuration 45 --bossDuration 45 --bossSizes 20,5 --bosses all --turns --turnBattles 1 --turnDuration 45 --strict",
+    "sim:boss": "node scripts/boss-balance.mjs",
+    "sim:boss:quick": "node scripts/boss-balance.mjs --quick",
+    "sim:boss:check": "node scripts/boss-balance.mjs --strict",
     "sim:full": "node scripts/balance.mjs --battles 5 --bossBattles 2 --pvpDuration 180 --bossDuration 150 --bossSizes 1,5,10,20 --bosses all --maps all --turns --turnBattles 2 --strict",
     "release:local": "npm run build && node scripts/package-release.mjs",
     "release:all": "npm run build && node scripts/package-release.mjs --all",

@@ -4,7 +4,7 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 
 **Enlaces rápidos:** [Demo en GitHub Pages](https://jpeinadov.github.io/albion-zvz-rts/) · [Descargas / Releases](https://github.com/jpeinadov/albion-zvz-rts/releases) · [Manual de usuario](docs/MANUAL.md) · [Guía del autopiloto](docs/AUTOPILOT.md) · [Historial de cambios](CHANGELOG.md)
 
-**Última release:** [`v0.8.0`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.8.0) — auditoría completa de habilidades: enfriamientos, casteo bajo CC, pasivas/eventos, flags de CC, curación/drenaje, cadenas, objetivos guardados, canalizaciones con movimiento y coste por pulso, rastros por distancia, Protección arcana y limpiezas; 1656 hechizos fieles de 1831 (473 de 503 seleccionables).
+**Última release:** [`v0.9.0`](https://github.com/jpeinadov/albion-zvz-rts/releases/tag/v0.9.0) — batallas de ejemplo contra jefes (5vBoss Constructor, 10vBoss Caballero de Morgana y 20vBoss Jefe de guerra) y auditoría reproducible de equilibrio de jefes (`npm run sim:boss` / modo Jefes en Pruebas automáticas) con informe de victorias, timeouts y banda objetivo.
 
 > Demo estática sin PvP online. Para jugar online, descarga un paquete portable o ejecuta el servidor local.
 
@@ -13,7 +13,8 @@ Simulador táctico de batallas ZvZ de **Albion Online** con datos reales T7.0 de
 ## Qué puedes hacer
 
 - **Batallas ZvZ 5v5, 10v10 y 20v20** con 137 armas T7, 18 secundarias, cascos, petos, botas, capas, pociones, comidas y 1831 hechizos reales (1656 fieles y 51 adaptados documentados; 473/30 entre los 503 seleccionables).
-- **Encuentros PvE** contra 8 jefes T8 en 1vBoss, 5vBoss, 10vBoss y 20vBoss, con habilidades reales y fases al 70 % y 35 % de vida.
+- **Encuentros PvE** contra 8 jefes T8 en 1vBoss, 5vBoss, 10vBoss y 20vBoss, con habilidades reales y fases al 70 % y 35 % de vida. Incluye **3 batallas de ejemplo contra jefes** (Constructor 5vBoss, Caballero de Morgana 10vBoss y Jefe de guerra 20vBoss) con escala de ejemplo declarada.
+- **Auditoría de equilibrio de jefes**: `npm run sim:boss` (o el modo **Jefes** de Pruebas automáticas) y `npm run sim:boss:check` simulan cada jefe y tamaño con semillas deterministas y el autopiloto táctico, separan victorias del jugador, victorias del jefe y timeouts, y marcan los encuentros fuera de la banda objetivo (30–70 % de victorias del jugador y ≤30 % de timeouts).
 - **Autopiloto táctico por unidad**: activado por defecto, con perfiles por rol (tanque, sanador, DPS distancia, DPS melee, soporte), perfiles personalizados con reglas avanzadas, intervención manual en cualquier momento y cambio de perfil en caliente. [Cómo configurarlo →](docs/AUTOPILOT.md)
 - **Escuadrones y kiteo coordinado**: divide el equipo en hasta 4 escuadrones con centro/líder propios, anclas «mantenerse cerca de X» (centro del escuadrón, unidad concreta o punto fijo) y ciclo automático **Cargar → Retirar/Reagrupar → Cargar** según los cooldowns de las habilidades clave. Incluye la batalla de ejemplo guiada **20v20 · Kiteo en escuadrones**. [Ver ejemplo →](docs/examples/squads-example.json)
 - **Control RTS**: selección múltiple, grupos de control, pathfinding A*, formación, cola de órdenes con `Mayús`, posturas, prioridades de objetivo, cámara 2.5D libre, minimapa y feedback visual.
@@ -99,8 +100,9 @@ El manual también está dentro de la app: botón **Manual de instrucciones** en
 ## Desarrollo y validación
 
 ```bash
-npm run validate      # dataset + TypeScript + 157 tests + build
+npm run validate      # dataset + TypeScript + 160 tests + build
 npm run sim:check     # batería estricta de batallas y balance
+npm run sim:boss      # auditoría reproducible de equilibrio contra jefes
 npm start &           # servidor de producción en :8877
 npm run e2e:local && npm run e2e:features && npm run e2e:turns && npm run e2e:online
 ```

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_BALANCE_OPTIONS, formatBalanceReport, runBalanceSuite, runBattleTest,
+  DEFAULT_BALANCE_OPTIONS, formatBalanceReport, formatBossBalanceReport, runBalanceSuite, runBattleTest, runBossBalanceAudit,
 } from '../src/engine/balance';
 import { bossPresetTeam, presetTeam } from '../src/engine/presets';
 
@@ -79,5 +79,36 @@ describe('pruebas automáticas de batallas y balance', () => {
     expect(turn.ok, turn.errors.join('; ')).toBe(true);
     expect(turn.turns).toBeGreaterThan(0);
     expect(turn.warnings.filter((w) => w.includes('más de una acción'))).toEqual([]);
+  });
+
+  it('auditoría de jefes: proceso determinista, separa timeouts y clasifica según la banda objetivo', () => {
+    const small = {
+      bossIds: ['construct'], bossSizes: [5 as const], battles: 1, maxDuration: 30,
+      controller: 'autopilot' as const,
+    };
+    const r1 = runBossBalanceAudit(small);
+    const r2 = runBossBalanceAudit(small);
+    expect(r1.ok).toBe(true);
+    expect(r1.errors).toEqual([]);
+    expect(r1.battles).toEqual(r2.battles);
+    expect(r1.encounters).toEqual(r2.encounters);
+    expect(r1.totals.encounters).toBe(1);
+    expect(r1.totals.battles).toBe(1);
+    const enc = r1.encounters[0];
+    expect(enc.id).toBe('5vBoss:construct');
+    expect(enc.controller).toBe('autopilot');
+    expect(enc.playerWins + enc.bossWins + enc.timeouts + enc.draws).toBe(1);
+    expect(enc.avgBossHpPct).toBeGreaterThanOrEqual(0);
+    expect(enc.avgBossHpPct).toBeLessThanOrEqual(100);
+    expect(['balanced', 'too-hard', 'too-easy', 'timeout-heavy']).toContain(enc.verdict);
+    // Con una banda imposible (100 % de victorias) cualquier resultado real queda fuera.
+    const strict = runBossBalanceAudit({ ...small, minWinRate: 100, maxWinRate: 100 });
+    expect(strict.balanced).toBe(false);
+    expect(strict.imbalanceWarnings.length).toBeGreaterThan(0);
+    expect(strict.encounters[0].verdict).not.toBe('balanced');
+    const text = formatBossBalanceReport(r1);
+    expect(text).toContain('Auditoría de balance contra jefes');
+    expect(text).toContain('Banda objetivo');
+    expect(text).toContain('5vBoss · Constructor avaloniano');
   });
 });

@@ -84,7 +84,7 @@ interface Props {
   aiDifficulty?: 'normal' | 'easy';
   tutorial?: boolean;
   /** Batalla de ejemplo guiada adicional (p. ej. 'squad-kite'). */
-  exampleBattle?: 'squad-kite' | null;
+  exampleBattle?: string | null;
   online?: BattleOnlineBridge | null;
   /** Órdenes grabadas para reproducir una partida determinista. */
   replayCommands?: Command[];
@@ -671,7 +671,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         <div className="bt-left">
           <button type="button" className="btn small ghost" onClick={onExit}><LogOut size={14} /> Salir</button>
           <div className="bt-match">
-            <strong>{matchLabel}{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : ''}</strong>
+            <strong>{matchLabel}{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : exampleBattle ? ' · Ejemplo' : ''}</strong>
             <span>{world.map.name} · {opponentLabel}</span>
           </div>
         </div>
@@ -1162,7 +1162,7 @@ export function BattleScreen({ world, localTeam, aiTeam, rhythm = 'realtime', ai
         </div>
 
         <div className="selection-summary">
-          <div className="muted small">Equipo <strong className={localTeam === 0 ? 'blue-text' : 'red-text'}>{teamName}</strong>{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : ''}</div>
+          <div className="muted small">Equipo <strong className={localTeam === 0 ? 'blue-text' : 'red-text'}>{teamName}</strong>{tutorial ? ' · Tutorial' : exampleBattle === 'squad-kite' ? ' · Ejemplo guiado' : exampleBattle ? ' · Ejemplo' : ''}</div>
           <div className="big-count">{selectedAlive.length}<small> / {localRoster.length} vivas</small></div>
           <div className="muted small"><Swords size={12} /> Daño infligido: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.damageDealt, 0)).toLocaleString('es-ES')}</strong></div>
           <div className="muted small"><Heart size={12} /> Curación: <strong>{Math.round(localRoster.reduce((a, u) => a + u.statsTotals.healingDone, 0)).toLocaleString('es-ES')}</strong></div>

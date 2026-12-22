@@ -33,7 +33,7 @@ Abre `http://127.0.0.1:8877` (interfaz y WebSocket en el mismo puerto).
 | `npm run dev:full` | Desarrollo completo: interfaz + salas online |
 | `npm run dev` / `npm run dev:server` | Solo interfaz / solo relay |
 | `npm run build` / `npm start` | Build y servidor de producción |
-| `npm test` | 157 tests unitarios, de simulación, mecánicas, auditoría de habilidades, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos JSON, QoL y batería de balance |
+| `npm test` | 160 tests unitarios, de simulación, mecánicas, auditoría de habilidades, telegráfico, objetivo/casteo/canalización, tiempos de habilidad, cámara 2.5D, resumen de batalla, códigos de build, builds comunitarias, navegación/cola/posturas/audio, línea de tiempo/heatmap, mapas y objetivos, fases de jefe, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos JSON, ejemplos y auditoría de jefes, QoL y batería de balance |
 | `npm run validate` | Dataset + tipos + tests + build |
 | `npm run e2e:local` / `e2e:online` / `e2e:turns` / `e2e:features` | Pruebas con Chrome real (requieren servidor de producción en :8877) |
 | `npm run data:update` | Descarga y compila datos nuevos de ao-bin-dumps (incluidos `mobs.json` y `transformations.json`) |
@@ -251,6 +251,16 @@ En el mismo diálogo, la sección **20 vs 20 · Kiteo en escuadrones** carga un 
 - **Retirada corta**: en *Reagrupando* las unidades se mueven a un punto fijo calculado al iniciar el repliegue (entre 1,5 y 3,5 m detrás del centro, lejos del enemigo), se quedan en `hold` y no siguen retrocediendo mientras esperan cooldowns; así la vuelta a cargar cuesta poco.
 - **Guía interactiva de 5 pasos**: seleccionar una unidad, mirar la barra de escuadrones, observar una retirada corta coordinada, ver la vuelta a cargar y probar a cambiar **Escuadrón**, **Ancla** o **Control** en caliente (o `G`).
 
+### Ejemplos contra jefes
+
+En el mismo diálogo, la sección **Ejemplos contra jefes** (visible también en la demo estática) ofrece tres encuentros jugables con la escala de ejemplo indicada en cada tarjeta:
+
+- **Iniciación · 5vBoss Constructor avaloniano**: equipo recomendado de 5 y autopiloto táctico; escala de ejemplo ×0,6 de vida y ×0,8 de daño respecto a la escala estándar de 5vBoss.
+- **Intermedio · 10vBoss Caballero de Morgana**: 10 unidades contra cadena infernal, artillería en tres oleadas y furia final; escala ×0,35 de vida y ×0,25 de daño.
+- **Avanzado · 20vBoss Jefe de guerra**: 20 unidades frente a torbellino, embestidas y furia del berserker; escala ×0,6 de vida y ×0,7 de daño.
+
+Cada ejemplo usa las habilidades y fases reales del jefe, semilla fija y el equipo recomendado para su tamaño; el título y la tarjeta muestran siempre que la escala es de ejemplo. Para jugar con la escala estándar de 1/5/10/20 vs Jefe, usa la sala de preparación o el proceso de auditoría de `npm run sim:boss` (ver §18 y `docs/BALANCE.md`).
+
 ### IA fácil
 
 - Empieza a reaccionar a partir de los 2,5 s y decide cada 0,7 s.
@@ -453,8 +463,9 @@ Algunas habilidades de área de los equipos enemigos marcan la zona donde van a 
 En la portada o en la sala de preparación pulsa **Pruebas automáticas**. Elige:
 - **Rápida** (1 semilla, batallas de hasta 60 s, jefes 20vBoss y 10vBoss, ronda por turnos de 45 s).
 - **Estándar** (2 semillas, batallas PvP de hasta 120 s, jefes 20vBoss/10vBoss/5vBoss, ronda por turnos de 60 s).
+- **Jefes** (1 semilla, 120 s, autopiloto): **Auditar jefes** simula los 8 jefes en 5vBoss, 10vBoss y 20vBoss, separa victorias del jugador (matando al jefe), victorias del jefe y timeouts, y marca cada encuentro como equilibrado o fuera de la banda objetivo (30–70 % de victorias del jugador y ≤30 % de timeouts).
 
-Pulsa **Ejecutar batería**. Se ejecutan batallas IA vs IA con semillas deterministas: plantillas ZvZ A vs B alternando lados en 5v5, 10v10 y 20v20; los 8 jefes en los tamaños indicados (equipo jugador con IA normal frente al jefe); y una batalla por turnos (PvP 5v5 y 20vBoss contra Constructor) para comprobar la regla de una acción por unidad y turno. La tabla muestra por enfrentamiento: batallas, victorias A/B/empates, % A, duración media, daño y curación medios, avisos y errores. El resumen indica si la batería es correcta y puedes descargar el informe completo en JSON o en texto.
+Pulsa **Ejecutar batería** o **Auditar jefes**. Se ejecutan batallas IA vs IA con semillas deterministas: plantillas ZvZ A vs B alternando lados en 5v5, 10v10 y 20v20; los 8 jefes en los tamaños indicados (equipo jugador con IA normal frente al jefe); y una batalla por turnos (PvP 5v5 y 20vBoss contra Constructor) para comprobar la regla de una acción por unidad y turno. La tabla muestra por enfrentamiento: batallas, victorias A/B/empates, % A, duración media, daño y curación medios, avisos y errores; la auditoría de jefes muestra Jug./Jefe/Timeout, % del jugador, vida restante del jefe, duración y estado. El resumen indica si la batería es correcta y puedes descargar el informe completo en JSON o en texto.
 
 ### Por consola
 ```bash
@@ -462,7 +473,11 @@ npm run sim          # batería por defecto (PvP 5/10/20 en Paso de las Tierras 
 npm run sim:quick    # ~24 batallas en ~1 s (incluye turnos y jefes 20vBoss/5vBoss)
 npm run sim:check    # versión estricta para CI: falla si hay errores o avisos
 npm run sim:full     # 5 semillas, 5 mapas, jefes 1/5/10/20, turnos, --strict
-node scripts/balance.mjs --help   # todas las opciones
+npm run sim:boss     # auditoría de jefes: 8 jefes × 1/5/10/20 × 5 semillas (~11 s)
+npm run sim:boss:quick # atajo: 1 semilla, 120 s, jefes 5v y 20v
+npm run sim:boss:check # auditoría con --strict: falla si algún encuentro no está equilibrado
+node scripts/balance.mjs --help        # todas las opciones de la batería general
+node scripts/boss-balance.mjs --help   # todas las opciones de la auditoría de jefes
 ```
 
 Opciones destacadas de `scripts/balance.mjs`: `--battles N`, `--bossBattles N`, `--pvpDuration S`, `--bossDuration S`, `--modes 5v5,10v10,20v20`, `--maps all`, `--bossSizes 1,5,10,20`, `--bosses all|azaryon,construct,...`, `--turns`, `--turnBattles N`, `--turnDuration S`, `--pvpTelegraph both|b|none`, `--minDelay S`, `--seed N`, `--json informe.json`, `--jsonOnly`, `--strict`. Código de salida 0 si no hay errores, 1 si hay errores (o avisos con `--strict`) y 2 si los argumentos son inválidos.

@@ -1,5 +1,6 @@
 import { dataset } from '../data';
 import { AIController } from './ai';
+import { AutopilotController } from './autopilot';
 import { BossAIController } from './bossai';
 import { BOSS_SCALES, BOSS_SIZES, bossModeFor } from './bosses';
 import { bossPresetTeam, cloneBuild, presetTeam } from './presets';
@@ -25,6 +26,8 @@ export interface BattleTestOptions {
   telegraphed: TeamId[];
   minDelay?: number;
   aiDifficulty?: { a: 'normal' | 'easy'; b: 'normal' | 'easy' };
+  /** Controlador del equipo jugador (por defecto la IA clásica; `autopilot` usa el autopiloto táctico). */
+  playerController?: 'ai' | 'autopilot';
 }
 
 export interface BattleTestReport {
@@ -43,6 +46,10 @@ export interface BattleTestReport {
   damage: [number, number];
   healing: [number, number];
   damageTaken: [number, number];
+  /** Estado del jefe al terminar (solo batallas contra jefe). */
+  bossHpPct?: number;
+  bossAlive?: boolean;
+  bossPhase?: number;
   commands: number;
   casts: number;
   telegraphs: number;
@@ -79,6 +86,7 @@ export function runBattleTest(opts: BattleTestOptions): BattleTestReport {
   const bossTeam: TeamId | null = opts.mobs?.b?.length ? 1 : opts.mobs?.a?.length ? 0 : null;
   const controller = (team: TeamId, plan: boolean) => {
     if (bossTeam === team) return new BossAIController(team, world, { plan });
+    if (opts.playerController === 'autopilot') return new AutopilotController(team, world, { plan });
     const difficulty = (team === 0 ? opts.aiDifficulty?.a : opts.aiDifficulty?.b) ?? 'normal';
     return new AIController(team, world, { difficulty, plan });
   };
@@ -157,11 +165,16 @@ export function runBattleTest(opts: BattleTestOptions): BattleTestReport {
   }
   const casts = world.recordedCommands.filter((c) => c.type === 'cast').length;
   const ok = errors.length === 0;
+  const bossUnit = world.units.find((u) => u.isBoss);
+  const bossHpPct = bossUnit
+    ? Math.round(Math.max(0, bossUnit.hp) / Math.max(1, world.effectiveMaxHealth(bossUnit)) * 1000) / 10
+    : undefined;
   return {
     label: opts.label, kind: opts.kind, mode: opts.mode, mapId: opts.mapId, seed: opts.seed, rhythm: opts.rhythm, maxDuration: opts.maxDuration,
     winner: res ? res.winner : null, duration, score, reason: res ? res.reason : 'missing',
     alive: [a.alive, b.alive],
     damage: [a.damage, b.damage], healing: [a.healing, b.healing], damageTaken: [a.taken, b.taken],
+    ...(bossHpPct !== undefined ? { bossHpPct, bossAlive: bossUnit!.alive, bossPhase: bossUnit!.bossPhase ?? 1 } : {}),
     commands: world.recordedCommands.length, casts, telegraphs: world.telegraphCount, maxTelegraphs, turns, ok, errors, warnings,
   };
 }
@@ -477,6 +490,270 @@ export function formatBalanceReport(report: BalanceSuiteReport): string {
     lines.push('Avisos:');
     for (const w of report.warnings.slice(0, 15)) lines.push('  ! ' + w);
     if (report.warnings.length > 15) lines.push('  … y ' + (report.warnings.length - 15) + ' más');
+  }
+  return lines.join('\n');
+}
+
+// ── Auditoría de balance contra jefes ───────────────────────────────────────
+
+/** Banda objetivo por defecto para considerar equilibrado un encuentro contra jefe. */
+export const BOSS_BALANCE_TARGET = {
+  minWinRate: 30,
+  maxWinRate: 70,
+  maxTimeoutRate: 30,
+} as const;
+
+export interface BossBalanceAuditOptions {
+  bossIds?: string[];
+  bossSizes?: BossTeamSize[];
+  battles?: number;
+  maxDuration?: number;
+  baseSeed?: number;
+  mapId?: string;
+  /** Controlador del equipo jugador: `autopilot` (experiencia por defecto) o `ai` (IA clásica). */
+  controller?: 'autopilot' | 'ai';
+  /** Banda objetivo (porcentajes de victorias del jugador y de timeouts). */
+  minWinRate?: number;
+  maxWinRate?: number;
+  maxTimeoutRate?: number;
+  minDelay?: number;
+}
+
+export type BossBalanceVerdict = 'balanced' | 'too-hard' | 'too-easy' | 'timeout-heavy' | 'invalid';
+
+export interface BossBalanceEncounterResult {
+  id: string;
+  bossId: string;
+  bossName: string;
+  size: BossTeamSize;
+  label: string;
+  rhythm: GameRhythm;
+  controller: 'autopilot' | 'ai';
+  battles: number;
+  /** Victorias del jugador por eliminación del jefe (no cuentan timeouts). */
+  playerWins: number;
+  /** Victorias del jefe por eliminar al equipo del jugador. */
+  bossWins: number;
+  timeouts: number;
+  draws: number;
+  playerWinRate: number;
+  timeoutRate: number;
+  avgDuration: number;
+  avgBossHpPct: number;
+  avgAlivePlayers: number;
+  avgAliveBoss: number;
+  avgDamagePlayer: number;
+  avgDamageBoss: number;
+  verdict: BossBalanceVerdict;
+  reasons: string[];
+  errors: number;
+  warnings: number;
+}
+
+export interface BossBalanceAuditReport {
+  generatedAt: string;
+  durationMs: number;
+  controller: 'autopilot' | 'ai';
+  mapId: string;
+  maxDuration: number;
+  battlesPerEncounter: number;
+  target: { minWinRate: number; maxWinRate: number; maxTimeoutRate: number };
+  ok: boolean;
+  balanced: boolean;
+  totals: {
+    encounters: number;
+    battles: number;
+    playerWins: number;
+    bossWins: number;
+    timeouts: number;
+    draws: number;
+    errors: number;
+    warnings: number;
+    balanced: number;
+    tooHard: number;
+    tooEasy: number;
+    timeoutHeavy: number;
+    invalid: number;
+  };
+  encounters: BossBalanceEncounterResult[];
+  battles: BattleTestReport[];
+  errors: string[];
+  warnings: string[];
+  imbalanceWarnings: string[];
+}
+
+/**
+ * Proceso reproducible para evaluar si los encuentros contra jefes están equilibrados:
+ * simula cada jefe en cada tamaño con el controlador indicado (por defecto el autopiloto
+ * táctico, igual que la experiencia por defecto) y clasifica cada encuentro según la
+ * tasa de victorias del jugador (matando al jefe), timeouts y estado de salud del jefe.
+ */
+export function runBossBalanceAudit(userOpts: BossBalanceAuditOptions = {}): BossBalanceAuditReport {
+  const started = Date.now();
+  const bossIds = (userOpts.bossIds ?? Object.keys(dataset.bosses)).filter((id) => !!dataset.bosses[id]);
+  const bossSizes = (userOpts.bossSizes ?? BOSS_SIZES).filter((s) => BOSS_SIZES.includes(s));
+  const battlesPerEncounter = Math.max(1, Math.floor(userOpts.battles ?? 5));
+  const maxDuration = Math.max(10, userOpts.maxDuration ?? 240);
+  const baseSeed = userOpts.baseSeed ?? 20261217;
+  const mapId = userOpts.mapId ?? MAP_IDS[0];
+  const controller = userOpts.controller ?? 'autopilot';
+  const target = {
+    minWinRate: userOpts.minWinRate ?? BOSS_BALANCE_TARGET.minWinRate,
+    maxWinRate: userOpts.maxWinRate ?? BOSS_BALANCE_TARGET.maxWinRate,
+    maxTimeoutRate: userOpts.maxTimeoutRate ?? BOSS_BALANCE_TARGET.maxTimeoutRate,
+  };
+  const battles: BattleTestReport[] = [];
+  const encounters: BossBalanceEncounterResult[] = [];
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const imbalanceWarnings: string[] = [];
+  const pct = (n: number, d: number) => d ? Math.round((n / d) * 1000) / 10 : 0;
+  let matchupIdx = 0;
+
+  for (const size of bossSizes) {
+    for (const bossId of bossIds) {
+      const boss = dataset.bosses[bossId];
+      if (!boss) continue;
+      const mIdx = matchupIdx++;
+      const label = size + 'vBoss · ' + boss.name.es;
+      const mode = bossModeFor(size);
+      const reports: BattleTestReport[] = [];
+      const encErrors: string[] = [];
+      const encWarnings: string[] = [];
+      let playerWins = 0;
+      let bossWins = 0;
+      let timeouts = 0;
+      let draws = 0;
+      for (let i = 0; i < battlesPerEncounter; i++) {
+        const seed = baseSeed + mIdx * 100003 + 50000 + i * 7919;
+        const rep = runBattleTest({
+          label, kind: 'boss', mode, mapId, seed, maxDuration, rhythm: 'realtime',
+          teams: { a: bossPresetTeam(size), b: [] },
+          mobs: { b: [{ bossId, hpScale: BOSS_SCALES[size].hp, dmgScale: BOSS_SCALES[size].dmg }] },
+          telegraphed: [1], minDelay: userOpts.minDelay ?? 1.0, playerController: controller,
+        });
+        reports.push(rep);
+        battles.push(rep);
+        for (const e of rep.errors) encErrors.push(label + ' · semilla ' + rep.seed + ': ' + e);
+        for (const w of rep.warnings) encWarnings.push(label + ' · semilla ' + rep.seed + ': ' + w);
+        if (rep.reason === 'elimination' && rep.winner === 0) playerWins += 1;
+        else if (rep.reason === 'elimination' && rep.winner === 1) bossWins += 1;
+        else if (rep.reason === 'timeout') timeouts += 1;
+        else draws += 1;
+      }
+      const n = reports.length;
+      const playerWinRate = pct(playerWins, n);
+      const timeoutRate = pct(timeouts, n);
+      const reasons: string[] = [];
+      let verdict: BossBalanceVerdict = 'balanced';
+      if (encErrors.length) {
+        verdict = 'invalid';
+        reasons.push('errores de simulación: ' + encErrors.length);
+      } else if (playerWinRate < target.minWinRate) {
+        verdict = 'too-hard';
+        reasons.push('victorias del jugador ' + playerWinRate + ' % < ' + target.minWinRate + ' % (demasiado difícil)');
+      } else if (playerWinRate > target.maxWinRate) {
+        verdict = 'too-easy';
+        reasons.push('victorias del jugador ' + playerWinRate + ' % > ' + target.maxWinRate + ' % (demasiado fácil)');
+      } else if (timeoutRate > target.maxTimeoutRate) {
+        verdict = 'timeout-heavy';
+        reasons.push('timeouts ' + timeoutRate + ' % > ' + target.maxTimeoutRate + ' % (combates demasiado lentos o estancados)');
+      }
+      const enc: BossBalanceEncounterResult = {
+        id: size + 'vBoss:' + bossId, bossId, bossName: boss.name.es, size, label, rhythm: 'realtime', controller,
+        battles: n, playerWins, bossWins, timeouts, draws, playerWinRate, timeoutRate,
+        avgDuration: avg(reports.map((r) => r.duration)),
+        avgBossHpPct: avg(reports.map((r) => r.bossHpPct ?? 0)),
+        avgAlivePlayers: avg(reports.map((r) => r.alive[0])),
+        avgAliveBoss: avg(reports.map((r) => (r.bossAlive ? 1 : 0))),
+        avgDamagePlayer: avg(reports.map((r) => r.damage[0])),
+        avgDamageBoss: avg(reports.map((r) => r.damage[1])),
+        verdict, reasons, errors: encErrors.length, warnings: encWarnings.length,
+      };
+      encounters.push(enc);
+      errors.push(...encErrors);
+      warnings.push(...encWarnings);
+      if (verdict !== 'balanced') imbalanceWarnings.push(label + ': ' + reasons.join('; '));
+    }
+  }
+  const sum = (fn: (e: BossBalanceEncounterResult) => number) => encounters.reduce((s, e) => s + fn(e), 0);
+  const totals = {
+    encounters: encounters.length,
+    battles: battles.length,
+    playerWins: sum((e) => e.playerWins),
+    bossWins: sum((e) => e.bossWins),
+    timeouts: sum((e) => e.timeouts),
+    draws: sum((e) => e.draws),
+    errors: errors.length,
+    warnings: warnings.length,
+    balanced: encounters.filter((e) => e.verdict === 'balanced').length,
+    tooHard: encounters.filter((e) => e.verdict === 'too-hard').length,
+    tooEasy: encounters.filter((e) => e.verdict === 'too-easy').length,
+    timeoutHeavy: encounters.filter((e) => e.verdict === 'timeout-heavy').length,
+    invalid: encounters.filter((e) => e.verdict === 'invalid').length,
+  };
+  return {
+    generatedAt: new Date().toISOString(),
+    durationMs: Date.now() - started,
+    controller, mapId, maxDuration, battlesPerEncounter, target,
+    ok: errors.length === 0,
+    balanced: errors.length === 0 && imbalanceWarnings.length === 0,
+    totals, encounters, battles, errors, warnings, imbalanceWarnings,
+  };
+}
+
+/** Formatea la auditoría de balance contra jefes en texto legible. */
+export function formatBossBalanceReport(report: BossBalanceAuditReport): string {
+  const lines: string[] = [];
+  const verdictLabel: Record<BossBalanceVerdict, string> = {
+    balanced: 'Equilibrado',
+    'too-hard': 'Demasiado difícil',
+    'too-easy': 'Demasiado fácil',
+    'timeout-heavy': 'Timeouts excesivos',
+    invalid: 'Inválido',
+  };
+  lines.push('Auditoría de balance contra jefes — Albion ZvZ RTS');
+  lines.push(
+    'Encuentros: ' + report.totals.encounters + ' · ' + report.totals.battles +
+    ' batallas en ' + (report.durationMs / 1000).toFixed(2) + ' s · controlador: ' + report.controller +
+    ' · duración máx.: ' + report.maxDuration + ' s · ' + (report.ok ? 'simulación OK' : 'CON ERRORES'),
+  );
+  lines.push(
+    'Banda objetivo: victorias del jugador ' + report.target.minWinRate + '–' + report.target.maxWinRate +
+    ' % · timeouts ≤ ' + report.target.maxTimeoutRate + ' %',
+  );
+  lines.push('');
+  lines.push('Encuentro'.padEnd(44) + 'Bat  Jug/Jef/T  %Jug  HP jefe  Dur(s)  Estado');
+  lines.push('-'.repeat(104));
+  for (const e of report.encounters) {
+    const name = e.label.length > 42 ? e.label.slice(0, 41) + '…' : e.label;
+    const wlt = (e.playerWins + '/' + e.bossWins + '/' + e.timeouts).padEnd(10);
+    lines.push(
+      name.padEnd(44) + String(e.battles).padEnd(5) + wlt +
+      (e.playerWinRate + ' %').padEnd(7) +
+      (e.avgBossHpPct.toFixed(0) + ' %').padEnd(9) +
+      e.avgDuration.toFixed(1).padEnd(8) +
+      verdictLabel[e.verdict],
+    );
+  }
+  lines.push('');
+  lines.push(
+    'Resumen: ' + report.totals.playerWins + ' victorias del jugador · ' + report.totals.bossWins +
+    ' del jefe · ' + report.totals.timeouts + ' timeouts · ' + report.totals.draws +
+    ' empates · equilibrados ' + report.totals.balanced + '/' + report.totals.encounters +
+    ' · demasiado difíciles ' + report.totals.tooHard + ' · demasiado fáciles ' + report.totals.tooEasy +
+    ' · timeouts excesivos ' + report.totals.timeoutHeavy + ' · inválidos ' + report.totals.invalid,
+  );
+  if (report.imbalanceWarnings.length) {
+    lines.push('');
+    lines.push('Avisos de equilibrio (' + report.imbalanceWarnings.length + '):');
+    for (const w of report.imbalanceWarnings.slice(0, 40)) lines.push('  ! ' + w);
+    if (report.imbalanceWarnings.length > 40) lines.push('  … y ' + (report.imbalanceWarnings.length - 40) + ' más');
+  }
+  if (report.errors.length) {
+    lines.push('');
+    lines.push('Errores de simulación:');
+    for (const e of report.errors.slice(0, 20)) lines.push('  ✕ ' + e);
   }
   return lines.join('\n');
 }

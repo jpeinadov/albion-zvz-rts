@@ -10,7 +10,7 @@ import {
   alignSlotBehaviors, defaultSlotBehavior, defaultSlotBehaviors, manualSlotBehaviors,
 } from './engine/behavior';
 import { defaultSquadConfigs, sanitizeSquadConfigs } from './engine/squad';
-import { SQUAD_KITEO_EXAMPLE_LABEL, SQUAD_KITEO_EXAMPLE_SUBTITLE, squadKiteExample } from './engine/exampleBattles';
+import { SQUAD_KITEO_EXAMPLE_LABEL, SQUAD_KITEO_EXAMPLE_SUBTITLE, bossExampleById, squadKiteExample } from './engine/exampleBattles';
 import { DEFAULT_POINT_TARGET, RELIC_DEFAULT_TARGET, World } from './engine/world';
 import { LockstepSession, NetClient, TurnLockstepSession, type RoomState, type StartPayload } from './net/client';
 import { BuildEditor } from './ui/BuildEditor';
@@ -59,8 +59,8 @@ interface BattleRuntime {
   rhythm: GameRhythm;
   aiDifficulty: 'normal' | 'easy';
   tutorial: boolean;
-  /** Ejemplo guiado adicional (kiteo en escuadrones). */
-  exampleBattle?: 'squad-kite' | null;
+  /** Ejemplo guiado adicional (kiteo en escuadrones) o ejemplo contra jefe (`boss:<id>`). */
+  exampleBattle?: string | null;
   online: BattleOnlineBridge | null;
   replayCommands?: Command[];
   /** Órdenes completas del replay (para saltos de tiempo reconstructivos). */
@@ -242,6 +242,29 @@ export default function App() {
     setScreen('battle');
   }, [stopSession]);
 
+  const startBossExample = useCallback((exampleId: string) => {
+    const example = bossExampleById(exampleId);
+    if (!example) return;
+    stopSession();
+    const world = new World({
+      mode: example.mode, mapId: example.mapId, seed: example.seed, maxDuration: example.maxDuration,
+      teams: JSON.parse(JSON.stringify(example.teams)),
+      mobs: JSON.parse(JSON.stringify(example.mobs)),
+      telegraph: { teams: [1], minDelay: 1.0 },
+      behaviors: JSON.parse(JSON.stringify(example.behaviors)),
+      squads: JSON.parse(JSON.stringify(example.squads)),
+    });
+    battleKey.current += 1;
+    setBattle({
+      key: battleKey.current, world, localTeam: 0, aiTeam: 1, rhythm: 'realtime', aiDifficulty: 'normal', tutorial: false,
+      exampleBattle: 'boss:' + example.id, online: null, session: null, seed: example.seed,
+      matchLabel: example.label,
+      opponentLabel: 'Ejemplo · ' + example.subtitle + ' · semilla ' + example.seed,
+    });
+    setOnline(null);
+    setScreen('battle');
+  }, [stopSession]);
+
   const startReplay = useCallback((replay: SavedReplay) => {
     stopSession();
     const { setup, commands } = replay;
@@ -384,7 +407,7 @@ export default function App() {
   if (screen === 'menu') {
     return (
       <>
-        <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
+        <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onBossExample={startBossExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
         {manualModal}
         {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
       </>
@@ -567,9 +590,11 @@ export default function App() {
 
   if (screen === 'battle' && battle) {
     const isOnline = !!battle.online;
+    const bossExampleId = battle.exampleBattle?.startsWith('boss:') ? battle.exampleBattle.slice(5) : null;
     const rematch = battle.tutorial ? () => startTutorial(battle.rhythm)
       : battle.exampleBattle === 'squad-kite' ? () => startSquadExample(battle.rhythm)
-        : startLocalBattle;
+        : bossExampleId ? () => startBossExample(bossExampleId)
+          : startLocalBattle;
     return (
       <>
         <BattleScreen
@@ -587,7 +612,7 @@ export default function App() {
           opponentLabel={battle.opponentLabel}
           onExit={exitBattle}
           onRematch={isOnline ? undefined : rematch}
-          rematchLabel={battle.tutorial ? 'Repetir ejemplo' : battle.exampleBattle === 'squad-kite' ? 'Repetir ejemplo de kiteo' : 'Revancha (nueva semilla)'}
+          rematchLabel={battle.tutorial ? 'Repetir ejemplo' : battle.exampleBattle === 'squad-kite' ? 'Repetir ejemplo de kiteo' : bossExampleId ? 'Repetir ejemplo contra jefe' : 'Revancha (nueva semilla)'}
           onOpenManual={() => setManualOpen(true)}
           onSeekReplay={seekReplay}
         />
@@ -598,7 +623,7 @@ export default function App() {
 
   return (
     <>
-      <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
+      <MainMenu onPlayAi={() => setScreen('lobby')} onPlayOnline={openOnline} onOpenManual={() => setManualOpen(true)} onTutorial={startTutorial} onSquadExample={startSquadExample} onBossExample={startBossExample} onPlayReplay={startReplay} onOpenBalance={() => setBalanceOpen(true)} />
       {manualModal}
       {balanceOpen && <BalanceModal onClose={() => setBalanceOpen(false)} />}
     </>

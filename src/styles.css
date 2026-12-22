@@ -655,7 +655,7 @@ input:focus, select:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgb
 .hero-actions .tutorial-cta { border-color: rgba(100,214,141,0.38); background: linear-gradient(180deg, rgba(22,42,32,0.9), rgba(15,27,21,0.9)); }
 .hero-actions .tutorial-cta:hover { border-color: rgba(120,231,163,0.65); background: linear-gradient(180deg, rgba(27,52,39,0.95), rgba(17,32,24,0.95)); }
 .tutorial-choice-modal { width: min(760px, 100%); }
-.tutorial-choice-body { padding: 18px 24px 8px; }
+.tutorial-choice-body { padding: 18px 24px 8px; max-height: 72vh; overflow-y: auto; }
 .tutorial-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .tutorial-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; border-radius: 13px; border: 1px solid var(--line); background: #10161d; color: #dbe4ee; }
 .tutorial-choice:hover { border-color: var(--gold); background: #151e28; }

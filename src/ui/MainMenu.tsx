@@ -4,12 +4,13 @@ import {
 } from 'lucide-react';
 import { dataset } from '../data';
 import { IS_STATIC_DEMO, RELEASES_URL } from '../config';
+import { BOSS_EXAMPLES } from '../engine/exampleBattles';
 import { SupportBadge } from './icons';
 import type { GameRhythm } from '../engine/types';
 import type { SavedReplay } from '../engine/storage';
 import { ReplayModal } from './ReplayModal';
 
-export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onSquadExample, onPlayReplay, onOpenBalance }: { onPlayAi: () => void; onPlayOnline: () => void; onOpenManual: () => void; onTutorial: (rhythm: GameRhythm) => void; onSquadExample?: (rhythm: GameRhythm) => void; onPlayReplay: (replay: SavedReplay) => void; onOpenBalance?: () => void }) {
+export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onSquadExample, onBossExample, onPlayReplay, onOpenBalance }: { onPlayAi: () => void; onPlayOnline: () => void; onOpenManual: () => void; onTutorial: (rhythm: GameRhythm) => void; onSquadExample?: (rhythm: GameRhythm) => void; onBossExample?: (id: string) => void; onPlayReplay: (replay: SavedReplay) => void; onOpenBalance?: () => void }) {
   const [showInfo, setShowInfo] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showReplays, setShowReplays] = useState(false);
@@ -53,7 +54,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onS
               </button>
               <button type="button" className="btn big tutorial-cta" onClick={() => setShowTutorial(true)}>
                 <span className="btn-icon"><GraduationCap size={19} /></span>
-                <span><strong>Batalla de ejemplo</strong><small>Tutorial guiado y ejemplo 20v20 de kiteo en escuadrones</small></span>
+                <span><strong>Batalla de ejemplo</strong><small>Tutorial guiado, kiteo en escuadrones y ejemplos contra jefes</small></span>
               </button>
             </div>
           </div>
@@ -93,7 +94,7 @@ export function MainMenu({ onPlayAi, onPlayOnline, onOpenManual, onTutorial, onS
         <span>Proyecto no afiliado a Sandbox Interactive. Uso educativo y de teoría de composiciones.</span>
       </footer>
       {showInfo && <DataInfoModal onClose={() => setShowInfo(false)} />}
-      {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} onChooseSquad={onSquadExample ? (r) => { setShowTutorial(false); onSquadExample(r); } : undefined} />}
+      {showTutorial && <TutorialChoiceModal onClose={() => setShowTutorial(false)} onChoose={(r) => { setShowTutorial(false); onTutorial(r); }} onChooseSquad={onSquadExample ? (r) => { setShowTutorial(false); onSquadExample(r); } : undefined} onChooseBoss={onBossExample ? (id) => { setShowTutorial(false); onBossExample(id); } : undefined} />}
       {showReplays && <ReplayModal onPlay={onPlayReplay} onClose={() => setShowReplays(false)} />}
       {showOnlineNotice && <StaticOnlineModal onClose={() => setShowOnlineNotice(false)} />}
     </div>
@@ -131,14 +132,14 @@ function StaticOnlineModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TutorialChoiceModal({ onClose, onChoose, onChooseSquad }: { onClose: () => void; onChoose: (rhythm: GameRhythm) => void; onChooseSquad?: (rhythm: GameRhythm) => void }) {
+function TutorialChoiceModal({ onClose, onChoose, onChooseSquad, onChooseBoss }: { onClose: () => void; onChoose: (rhythm: GameRhythm) => void; onChooseSquad?: (rhythm: GameRhythm) => void; onChooseBoss?: (id: string) => void }) {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true">
       <div className="modal tutorial-choice-modal">
         <header className="modal-header">
           <div>
             <h2><GraduationCap size={22} /> Batallas de ejemplo</h2>
-            <p>Elige una de las dos batallas guiadas para aprender jugando.</p>
+            <p>Elige una batalla guiada o un ejemplo contra jefe para aprender jugando.</p>
           </div>
           <button type="button" className="btn ghost icon-btn" onClick={onClose} aria-label="Cerrar"><X size={18} /></button>
         </header>
@@ -172,6 +173,22 @@ function TutorialChoiceModal({ onClose, onChoose, onChooseSquad }: { onClose: ()
                   <strong>Ejemplo de kiteo · Por turnos</strong>
                   <small>El mismo ejemplo 20v20 en WEGO: cada turno resuelve 2,0 s y los escuadrones cambian de estado según sus cooldowns.</small>
                 </button>
+              </div>
+            </>
+          )}
+          {onChooseBoss && (
+            <>
+              <h3 className="example-battle-title squad-example-title">Ejemplos contra jefes</h3>
+              <p className="muted">Los jefes usan sus habilidades y fases reales; estos ejemplos aplican una <strong>escala de ejemplo</strong> indicada en cada tarjeta para que sean asequibles con el equipo recomendado y el autopiloto activo. Para la dificultad estándar, inicia cualquier 1/5/10/20 vs Jefe desde la sala.</p>
+              <div className="tutorial-choice-grid">
+                {BOSS_EXAMPLES.map((ex) => (
+                  <button key={ex.id} type="button" className="tutorial-choice boss-example-choice" onClick={() => onChooseBoss(ex.id)} title={ex.description}>
+                    <span className="choice-icon"><Crosshair size={24} /></span>
+                    <strong>{ex.label}</strong>
+                    <small>{ex.subtitle}</small>
+                    <small>{ex.description}</small>
+                  </button>
+                ))}
               </div>
             </>
           )}

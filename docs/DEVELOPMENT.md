@@ -38,8 +38,9 @@ npm start             # http://127.0.0.1:8877 (estáticos de dist/ + WebSocket e
 | `npm run data:update` | `data:sync` + `data:build` |
 | `npm run data:check` | Verifica el dataset contra `data/lock.json` y sus invariantes (jefes, iconos locales, cambiaformas y 266 builds comunitarias adaptadas) |
 | `npm run builds:import` / `builds:refresh` | Importa/actualiza las builds de `xescugc/albion-builds` fijadas en `data/albion-builds.lock.json` / al último commit de `main` y regenera `data/generated/community-builds.json` |
-| `npm test` | 157 tests (fórmulas, builds, combate, determinismo, turnos, jefes y fases, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos documentados, escuadrones/anclas/kiteo por cooldowns, auditoría de habilidades, QoL y batería de balance) |
+| `npm test` | 160 tests (fórmulas, builds, combate, determinismo, turnos, jefes y fases, mecánicas, telegráfico, objetivo/casteo/canalización, tiempos, cámara 2.5D, resumen, códigos de build, builds comunitarias, pathfinding/formación, cola de órdenes, posturas/prioridades, audio procedural, línea de tiempo/heatmap, mapas y objetivos, comparador estadístico, autopiloto/perfiles/reglas/online/ejemplos documentados, escuadrones/anclas/kiteo por cooldowns, auditoría de habilidades, ejemplos y auditoría de jefes, QoL y batería de balance) |
 | `npm run sim` / `sim:quick` / `sim:check` / `sim:full` | Baterías automáticas de batallas y balance (ver [`BALANCE.md`](BALANCE.md)) |
+| `npm run sim:boss` / `sim:boss:quick` / `sim:boss:check` | Auditoría reproducible de equilibrio de jefes (8 jefes × tamaños, autopiloto, banda 30–70 % victorias / ≤30 % timeouts; ver [`BALANCE.md`](BALANCE.md)) |
 | `npm run validate` | `data:check` + typecheck + tests + build (lo que ejecuta CI) |
 | `npm run release:local` / `release:all` | Build + empaqueta el target anfitrión / todos los targets en `release/` con runtime Node incluido |
 | `npm run release:package` | Empaqueta sin rebuild (`-- --target <os-arch>` o `--all`) |
@@ -50,7 +51,7 @@ npm start             # http://127.0.0.1:8877 (estáticos de dist/ + WebSocket e
 
 ```
 scripts/            sync-data.mjs, build-data.mjs, check-data.mjs, import-albion-builds.mjs,
-                    balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
+                    balance.mjs, boss-balance.mjs, dev.mjs, package-release.mjs, e2e-*.mjs
 docs/               README.md, MANUAL.md, AUTOPILOT.md, DEVELOPMENT.md, FIDELITY.md,
                     BALANCE.md, DATA_PIPELINE.md, PVP_PROTOCOL.md, PUBLISHING.md, ROADMAP.md,
                     examples/autopilot-profiles.json, examples/squads-example.json
@@ -65,7 +66,8 @@ src/data/           tipos y acceso al dataset (items, spells, rules, bosses, tra
 src/engine/         núcleo determinista: stats, builds, buildShare, presets, spellmath,
                     world, navigation (A*), turnPlanning, ai, autopilot (controlador táctico),
                     behavior (perfiles/reglas), squad (escuadrones/anclas/kiteo), exampleBattles,
-                    bossai, bosses (fases), balance, storage, compare (estadístico), report, maps
+                    bossai, bosses (fases), balance (batería + auditoría de jefes), storage, compare
+                    (estadístico), report, maps
 src/net/            NetClient (salas) y LockstepSession / TurnLockstepSession
 src/ui/             MainMenu, TeamBuilder, BuildEditor, CommunityBuildsModal, BuildCodeModal,
                     BehaviorProfilesModal, BossPicker, CompareModal, BalanceModal, ReplayModal,
@@ -74,7 +76,8 @@ src/ui/             MainMenu, TeamBuilder, BuildEditor, CommunityBuildsModal, Bu
                     camera (proyección 2.5D), fx (efectos procedurales), ResultPanel, ManualModal
 tests/              builds, buildshare, community, rules, simulation, turns, maps, bosses,
                     mechanics, telegraph, targeting-casting, timings, camera, summary,
-                    sprintB, sprintC, autopilot, squad, abilities-audit, qol, balance (vitest)
+                    sprintB, sprintC, autopilot, squad, abilities-audit, boss-examples, qol,
+                    balance (vitest)
 ```
 
 Separación clave: **el motor (`src/engine`) no depende de React**. `World` recibe una configuración inicial y comandos; el render y la red leen su estado. La IA clásica, el autopiloto y el jugador emiten los mismos comandos deterministas.
@@ -111,7 +114,7 @@ npm run validate
 ### Unitarias / simulación
 
 ```bash
-npm test              # 157 tests en 21 archivos
+npm test              # 160 tests en 22 archivos
 npx vitest run tests/autopilot.test.ts
 ```
 
@@ -132,7 +135,7 @@ Detalle de opciones y salida en [`BALANCE.md`](BALANCE.md). La batería usa la I
 ### Validación completa y build
 
 ```bash
-npm run validate      # data:check + typecheck + 157 tests + build
+npm run validate      # data:check + typecheck + 160 tests + build
 ```
 
 ### E2E con Chrome real

@@ -67,9 +67,18 @@ const balanceRows = await page.$$eval('.balance-table tbody tr', (els) => els.le
 assert(balanceSummary.includes('Batería correcta'), 'batería de balance correcta: ' + balanceSummary.slice(0, 120));
 assert(balanceRows >= 10, 'filas de la tabla de balance (' + balanceRows + ')');
 await page.screenshot({ path: '/tmp/zvz-feat-balance.png' });
+// Auditoría de jefes desde el mismo modal: 8 jefes × 5v/10v/20v.
+await page.evaluate(() => [...document.querySelectorAll('.balance-controls .segmented button')].find((b) => b.textContent?.includes('Jefes'))?.click());
+await page.evaluate(() => [...document.querySelectorAll('.balance-controls button')].find((b) => b.textContent?.includes('Auditar jefes'))?.click());
+await page.waitForFunction(() => (document.querySelector('.balance-summary')?.textContent ?? '').includes('encuentros'), { timeout: 45000 });
+const bossAuditSummary = await page.$eval('.balance-summary', (e) => e.textContent.replace(/\s+/g, ' '));
+const bossAuditRows = await page.$$eval('.balance-table tbody tr', (els) => els.length);
+assert(bossAuditRows === 24, 'filas de la auditoría de jefes (' + bossAuditRows + ')');
+assert(bossAuditSummary.includes('banda objetivo'), 'resumen de auditoría de jefes: ' + bossAuditSummary.slice(0, 140));
+await page.screenshot({ path: '/tmp/zvz-feat-boss-audit.png' });
 await page.evaluate(() => [...document.querySelectorAll('.balance-modal .modal-footer button')].find((b) => b.textContent?.includes('Cerrar'))?.click());
 await sleep(200);
-console.log('OK pruebas automáticas:', balanceSummary.slice(0, 120), '· filas', balanceRows);
+console.log('OK pruebas automáticas:', balanceSummary.slice(0, 120), '· filas', balanceRows, '· auditoría jefes', bossAuditRows, bossAuditSummary.slice(0, 90));
 
 // 1) Lobby: biblioteca de equipos y builds, comparador A/B.
 assert(await clickButton('Preparar batalla'), 'abrir lobby');
@@ -487,6 +496,29 @@ await page.screenshot({ path: '/tmp/zvz-feat-squad-example.png' });
 await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
 await page.waitForSelector('.lobby-screen', { timeout: 10000 });
 console.log('OK ejemplo 20v20 kiteo en escuadrones:', exampleTitle, '·', guideDone, '·', regroupHud.slice(0, 70));
+
+// 3.6) Batallas de ejemplo contra jefes: selector y apertura del ejemplo de Constructor 5vBoss.
+await page.evaluate(() => [...document.querySelectorAll('.topbar button, header button')].find((b) => b.textContent?.includes('Menú'))?.click());
+await page.waitForSelector('.menu-screen', { timeout: 10000 });
+assert(await clickButton('Batalla de ejemplo'), 'abrir diálogo de ejemplos para jefes');
+await page.waitForSelector('.tutorial-choice-modal', { timeout: 5000 });
+const bossChoices = await page.$$('.boss-example-choice');
+assert(bossChoices.length >= 3, 'tarjetas de ejemplos contra jefes: ' + bossChoices.length);
+const bossChoiceText = await page.$eval('.boss-example-choice', (e) => e.textContent.replace(/\s+/g, ' '));
+assert(bossChoiceText.includes('escala de ejemplo') && bossChoiceText.includes('Constructor'), 'ejemplo de jefe con escala declarada: ' + bossChoiceText.slice(0, 120));
+await page.evaluate(() => document.querySelector('.boss-example-choice')?.click());
+await page.waitForSelector('.battle-screen', { timeout: 10000 });
+await sleep(500);
+const bossExampleTitle = await page.$eval('.bt-match strong', (e) => e.textContent);
+assert(bossExampleTitle.includes('Constructor avaloniano') && bossExampleTitle.includes('Ejemplo'), 'título del ejemplo contra jefe: ' + bossExampleTitle);
+await page.evaluate(() => [...document.querySelectorAll('.side-tab-btn')].find((b) => b.textContent?.includes('Unidades'))?.click());
+await sleep(200);
+const bossRoster = await page.$$eval('.roster-row.red', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
+assert(bossRoster.some((t) => t.includes('Constructor')), 'jefe presente en el roster rojo: ' + bossRoster.join(' | ').slice(0, 120));
+await page.screenshot({ path: '/tmp/zvz-feat-boss-example.png' });
+await page.evaluate(() => [...document.querySelectorAll('.battle-topbar button')].find((b) => b.textContent?.includes('Salir'))?.click());
+await page.waitForSelector('.lobby-screen', { timeout: 10000 });
+console.log('OK ejemplo contra jefe:', bossExampleTitle);
 
 // 4) Reproducción de un replay determinista importado en la biblioteca local.
 const teamA = ['T7_2H_HAMMER', 'T7_2H_HOLYSTAFF', 'T7_2H_LONGBOW', 'T7_2H_FIRESTAFF', 'T7_2H_WILDSTAFF'].map(fixtureBuild);
